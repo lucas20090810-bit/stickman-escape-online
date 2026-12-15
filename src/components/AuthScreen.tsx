@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Crosshair, Shield, UserPlus } from 'lucide-react';
 import { sfx } from '../utils/sound.ts';
+import Lobby3DScene from './Lobby3DScene.tsx';
 import type { UserProfile } from '../types.ts';
 
 interface Props {
@@ -48,20 +49,37 @@ export default function AuthScreen({ gameTitle, publisher, version, onAuthSucces
   return (
     <div
       style={{
+        position: 'relative',
         width: '100vw',
         height: '100vh',
+        overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
         padding: '22px 32px',
-        backgroundImage:
-          'radial-gradient(circle at 50% 40%, hsla(215, 25%, 10%, 0.45), hsla(215, 30%, 5%, 0.94)), url(/assets/codm_lobby_hangar_bg.jpg)',
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
+        background: '#070d16',
       }}
     >
+      <Lobby3DScene
+        mode="auth"
+        characterId="char_mythic_frost"
+        characterRarity="mythic"
+        weaponName="F2000"
+        weaponSkin="F2000 - 凜冽破曉"
+        autoOrbit={true}
+      />
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1,
+          pointerEvents: 'none',
+          background: 'radial-gradient(circle at 50% 45%, hsla(215, 30%, 6%, 0.28), hsla(215, 32%, 4%, 0.72))',
+        }}
+      />
+
       {/* 頂部版本資訊 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ position: 'relative', zIndex: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Shield size={20} color="var(--gold-primary)" />
           <span style={{ fontFamily: 'var(--font-tactical)', letterSpacing: '0.1em', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
@@ -69,12 +87,12 @@ export default function AuthScreen({ gameTitle, publisher, version, onAuthSucces
           </span>
         </div>
         <div style={{ fontFamily: 'var(--font-tactical)', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-          VER {version} ｜ 線上即時連線伺服器已就緒
+          VER {version} ｜ 3D 戰術機庫已連線
         </div>
       </div>
 
       {/* 中央戰術登入面板 */}
-      <div style={{ maxWidth: 440, width: '100%', margin: '0 auto' }}>
+      <div style={{ position: 'relative', zIndex: 10, maxWidth: 440, width: '100%', margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <div
             style={{
@@ -230,9 +248,9 @@ export default function AuthScreen({ gameTitle, publisher, version, onAuthSucces
       </div>
 
       {/* 底部版權標章 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+      <div style={{ position: 'relative', zIndex: 10, display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
         <span>{publisher} ® ALL RIGHTS RESERVED.</span>
-        <span>ONLINE REAL-TIME SYNC ENGINE</span>
+        <span>ONLINE REAL-TIME 3D ENGINE</span>
       </div>
     </div>
   );

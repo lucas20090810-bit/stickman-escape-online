@@ -192,7 +192,7 @@ input, textarea, select, button {
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
-/* 大廳主容器 */
+/* 大廳主容器 (即時 3D WebGL 機庫當作底層背景) */
 .lobby-viewport {
   position: relative;
   width: 100vw;
@@ -201,13 +201,13 @@ input, textarea, select, button {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background-color: var(--bg-obsidian);
-  background-image:
-    radial-gradient(circle at 50% 42%, transparent 15%, hsla(215, 30%, 5%, 0.72) 85%),
-    linear-gradient(180deg, hsla(215, 30%, 5%, 0.78) 0%, transparent 22%, transparent 74%, hsla(215, 30%, 5%, 0.92) 100%),
-    url('/assets/codm_lobby_hangar_bg.jpg');
-  background-size: cover;
-  background-position: center;
+  background: #070d16;
+}
+
+.lobby-3d-canvas-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
 }
 
 /* 頂部狀態列 */
@@ -332,12 +332,14 @@ input, textarea, select, button {
 /* 大廳中段三欄佈局 */
 .lobby-stage {
   position: relative;
+  z-index: 10;
   flex: 1;
   display: grid;
   grid-template-columns: 270px 1fr 270px;
   align-items: center;
   padding: 12px 22px;
   min-height: 0;
+  pointer-events: none;
 }
 
 .lobby-left-rail {
@@ -347,6 +349,7 @@ input, textarea, select, button {
   gap: 12px;
   align-self: stretch;
   justify-content: center;
+  pointer-events: auto;
 }
 
 /* 左上神化主打推薦卡 */
@@ -416,7 +419,7 @@ input, textarea, select, button {
   background: hsla(215, 22%, 20%, 0.95);
 }
 
-/* 大廳正中央：寫實軍事特戰兵展示舞台 */
+/* 大廳正中央：寫實軍事特戰兵展示舞台 (透明穿透讓中間可直接拖曳旋轉 3D 人物與機庫) */
 .operator-showcase {
   position: relative;
   height: 100%;
@@ -427,27 +430,46 @@ input, textarea, select, button {
   pointer-events: none;
 }
 
-.operator-figure-wrap {
-  position: relative;
-  height: min(74vh, 660px);
-  display: flex;
-  align-items: flex-end;
+.scene-camera-bar {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 5px 10px;
+  background: hsla(215, 28%, 8%, 0.78);
+  border: 1px solid hsla(196, 85%, 56%, 0.32);
+  backdrop-filter: blur(8px);
+  clip-path: var(--chamfer-sm);
 }
 
-.operator-figure-img {
-  max-height: 100%;
-  width: auto;
-  object-fit: contain;
-  mask-image: radial-gradient(ellipse 68% 82% at 50% 48%, #000 62%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 68% 82% at 50% 48%, #000 62%, transparent 100%);
-  filter: contrast(1.06) drop-shadow(0 18px 28px rgba(0, 0, 0, 0.85));
-  animation: subtleBreath 5s ease-in-out infinite;
+.camera-pill-btn {
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: hsla(215, 22%, 16%, 0.7);
+  border: 1px solid var(--line-subtle);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.camera-pill-btn:hover {
+  color: #fff;
+  border-color: var(--ice-cyan);
+}
+.camera-pill-btn.active {
+  background: hsla(196, 86%, 46%, 0.25);
+  border-color: var(--ice-cyan);
+  color: #e0f2fe;
 }
 
-@keyframes subtleBreath {
-  0%, 100% { transform: translateY(0px) scale(1); }
-  50% { transform: translateY(-4px) scale(1.006); }
+.drag-hint-badge {
+  font-size: 0.7rem;
+  color: var(--gold-bright);
+  padding: 2px 6px;
+  opacity: 0.9;
 }
 
 .equipped-hud-tag {
@@ -467,6 +489,7 @@ input, textarea, select, button {
   flex-direction: column;
   gap: 12px;
   align-self: center;
+  pointer-events: auto;
 }
 
 .mode-entry-plate {
@@ -692,8 +715,8 @@ input, textarea, select, button {
     overflow-y: auto;
     gap: 14px;
   }
-  .operator-figure-wrap {
-    height: 320px;
+  .operator-showcase {
+    min-height: 260px;
   }
   .lobby-bottombar {
     flex-direction: column;

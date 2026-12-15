@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import AuthScreen from './components/AuthScreen.tsx';
+import Lobby3DScene, { type CameraPreset } from './components/Lobby3DScene.tsx';
 import ModeAndMatchScreen from './components/ModeAndMatchScreen.tsx';
 import ArsenalAndCharacterScreen from './components/ArsenalAndCharacterScreen.tsx';
 import DrawsStoreBpScreen from './components/DrawsStoreBpScreen.tsx';
@@ -59,6 +60,8 @@ export default function App() {
   const [showRankLadderModal, setShowRankLadderModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hangar');
+  const [autoOrbit, setAutoOrbit] = useState(true);
 
   // 即時跑馬燈、Toast、好友與聊天室
   const [marquee, setMarquee] = useState<string>('');
@@ -231,6 +234,17 @@ export default function App() {
 
   return (
     <div className="lobby-viewport">
+      {/* 即時 3D 聖誕戰術機庫＋立體特戰兵＋立體槍枝 */}
+      <Lobby3DScene
+        mode="lobby"
+        characterId={equippedChar.id}
+        characterRarity={equippedChar.rarity}
+        weaponName={activeLoadout.primaryWeapon}
+        weaponSkin={activeLoadout.primarySkin}
+        cameraPreset={cameraPreset}
+        autoOrbit={autoOrbit}
+      />
+
       {/* 全服跑馬燈 */}
       {marquee && <div className="marquee-bar">{marquee}</div>}
 
@@ -451,10 +465,54 @@ export default function App() {
           </button>
         </aside>
 
-        {/* 正中央：寫實軍事特戰兵 + 目前裝備主武器展示 */}
+        {/* 正中央：即時 WebGL 3D 立體特戰兵與武器舞台 (可拖曳旋轉 360°) */}
         <section className="operator-showcase">
-          <div className="operator-figure-wrap">
-            <img src={equippedChar.image} alt={equippedChar.name} className="operator-figure-img" />
+          <div className="scene-camera-bar">
+            <button
+              id="cam-preset-hangar"
+              type="button"
+              className={`camera-pill-btn ${cameraPreset === 'hangar' ? 'active' : ''}`}
+              onClick={() => {
+                sfx.playClick();
+                setCameraPreset('hangar');
+              }}
+            >
+              全景機庫
+            </button>
+            <button
+              id="cam-preset-weapon"
+              type="button"
+              className={`camera-pill-btn ${cameraPreset === 'weapon' ? 'active' : ''}`}
+              onClick={() => {
+                sfx.playClick();
+                setCameraPreset('weapon');
+              }}
+            >
+              武器特寫
+            </button>
+            <button
+              id="cam-preset-portrait"
+              type="button"
+              className={`camera-pill-btn ${cameraPreset === 'portrait' ? 'active' : ''}`}
+              onClick={() => {
+                sfx.playClick();
+                setCameraPreset('portrait');
+              }}
+            >
+              角色近景
+            </button>
+            <button
+              id="cam-auto-orbit"
+              type="button"
+              className={`camera-pill-btn ${autoOrbit ? 'active' : ''}`}
+              onClick={() => {
+                sfx.playClick();
+                setAutoOrbit((v) => !v);
+              }}
+            >
+              {autoOrbit ? '自動運鏡：開' : '自動運鏡：關'}
+            </button>
+            <span className="drag-hint-badge">拖曳旋轉 360°</span>
           </div>
 
           <div
