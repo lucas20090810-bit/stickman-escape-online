@@ -33,6 +33,8 @@ export default defineConfig({
     allowedHosts: true,
     proxy: {
       '/api': 'http://127.0.0.1:3090',
+      '/event-bundles': 'http://127.0.0.1:3090',
+      '/event-bridge.js': 'http://127.0.0.1:3090',
       '/socket.io': {
         target: 'http://127.0.0.1:3090',
         ws: true,

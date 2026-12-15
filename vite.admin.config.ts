@@ -25,6 +25,9 @@ export default defineConfig({
     },
     proxy: {
       '/api/admin': 'http://127.0.0.1:3091',
+      '/api/media': 'http://127.0.0.1:3091',
+      '/event-bundles': 'http://127.0.0.1:3091',
+      '/event-bridge.js': 'http://127.0.0.1:3091',
     },
   },
 });
