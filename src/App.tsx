@@ -3,8 +3,10 @@ import { io, Socket } from 'socket.io-client';
 import {
   Award,
   Bell,
+  Briefcase,
   ChevronRight,
   Compass,
+  Flag,
   Flame,
   Gift,
   LogOut,
@@ -19,11 +21,10 @@ import {
   Users,
   Volume2,
   VolumeX,
-  Wrench,
   X,
 } from 'lucide-react';
 import AuthScreen from './components/AuthScreen.tsx';
-import Lobby3DScene, { type CameraPreset } from './components/Lobby3DScene.tsx';
+import Lobby3DScene from './components/Lobby3DScene.tsx';
 import ModeAndMatchScreen from './components/ModeAndMatchScreen.tsx';
 import ArsenalAndCharacterScreen from './components/ArsenalAndCharacterScreen.tsx';
 import DrawsStoreBpScreen from './components/DrawsStoreBpScreen.tsx';
@@ -50,6 +51,7 @@ export default function App() {
   const [hubScreen, setHubScreen] = useState<{
     section: 'draws' | 'store' | 'bp' | 'clan' | 'events';
     drawId?: string;
+    eventId?: string;
   } | null>(null);
 
   // 大廳彈窗狀態
@@ -60,8 +62,6 @@ export default function App() {
   const [showRankLadderModal, setShowRankLadderModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hangar');
-  const [autoOrbit, setAutoOrbit] = useState(true);
 
   // 即時跑馬燈、Toast、好友與聊天室
   const [marquee, setMarquee] = useState<string>('');
@@ -239,10 +239,8 @@ export default function App() {
         mode="lobby"
         characterId={equippedChar.id}
         characterRarity={equippedChar.rarity}
-        weaponName={activeLoadout.primaryWeapon}
+        characterCutout={equippedChar.cutoutImage || '/assets/cutout_frost.webp'}
         weaponSkin={activeLoadout.primarySkin}
-        cameraPreset={cameraPreset}
-        autoOrbit={autoOrbit}
       />
 
       {/* 全服跑馬燈 */}
@@ -258,9 +256,9 @@ export default function App() {
             transform: 'translateX(-50%)',
             zIndex: 95,
             padding: '10px 22px',
-            background: 'hsla(215, 28%, 10%, 0.96)',
-            border: '1px solid var(--gold-bright)',
-            color: 'var(--gold-bright)',
+            background: 'rgba(12, 16, 22, 0.94)',
+            border: '1px solid #f2c929',
+            color: '#fef08a',
             fontWeight: 800,
             fontSize: '0.9rem',
           }}
@@ -272,7 +270,7 @@ export default function App() {
       {/* ================= 頂部狀態與貨幣列 ================= */}
       <header className="lobby-topbar">
         <div className="topbar-left">
-          {/* 左上：玩家名片 (頭像 + 暱稱 + 等級) */}
+          {/* 左上：玩家名片 (頭像 + 暱稱 + 等級進度條) */}
           <div
             id="player-profile-card"
             className="player-id-card"
@@ -285,27 +283,42 @@ export default function App() {
               <img src={equippedChar.image} alt={equippedChar.name} />
             </div>
             <div>
-              <div style={{ fontWeight: 900, fontSize: '0.96rem', lineHeight: 1.15 }}>{profile.nickname}</div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--gold-bright)', fontFamily: 'var(--font-tactical)' }}>
-                LV.{profile.level} ｜ {profile.rankTier.name}
+              <div style={{ fontWeight: 800, fontSize: '0.9rem', lineHeight: 1.15, color: '#fff' }}>
+                {profile.nickname}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#cbd5e1', fontFamily: 'var(--font-tactical)' }}>
+                等級 {profile.level} ｜ {profile.rankTier.name}
+              </div>
+              <div className="codm-level-bar">
+                <div className="codm-level-fill" style={{ width: `${Math.min(100, (profile.level % 10) * 10 || 65)}%` }} />
               </div>
             </div>
           </div>
 
-          {/* 朋友按鈕 */}
-          <button
-            id="friends-btn"
-            className="btn-ghost"
-            onClick={() => {
-              sfx.playClick();
-              setShowFriendsDrawer(true);
-            }}
-          >
-            <Users size={16} color="var(--gold-primary)" /> 朋友
-            <span style={{ fontSize: '0.75rem', color: '#6ee7b7' }}>({onlinePlayers.length} 在線)</span>
-          </button>
+          {/* 雙貨幣條 + 經典黃色 [+] 儲值/補給按鈕 */}
+          <div className="codm-currency-group">
+            <div className="currency-chip" title="金幣（對戰、活動、通行證免費獲得）">
+              <span className="codm-coin-badge gold">C</span>
+              <span>{profile.gold.toLocaleString()}</span>
+            </div>
+            <div className="currency-chip" title="星幣（高級點數，用於轉盤與補給箱）">
+              <span className="codm-coin-badge star">★</span>
+              <span>{profile.starCoins.toLocaleString()}</span>
+            </div>
+            <button
+              type="button"
+              className="codm-plus-btn"
+              title="前往轉盤與補給中心"
+              onClick={() => {
+                sfx.playClick();
+                setHubScreen({ section: 'draws' });
+              }}
+            >
+              +
+            </button>
+          </div>
 
-          {/* 中間：版本更新內容按鈕 (對應手繪稿螢光綠按鈕) */}
+          {/* 版本更新公告 */}
           <button
             id="version-update-btn"
             className="update-pill-btn"
@@ -314,76 +327,97 @@ export default function App() {
               setShowUpdateModal(true);
             }}
           >
-            版本更新內容 <ChevronRight size={15} />
+            版本更新 <ChevronRight size={14} />
           </button>
         </div>
 
         <div className="topbar-right">
-          {/* 兩種貨幣：金幣 (免費) & 星幣 (課金幣) */}
-          <div className="currency-chip" title="金幣（對戰、活動、通行證免費獲得）">
-            <span style={{ color: 'var(--gold-primary)', fontSize: '0.82rem' }}>金幣</span>
-            <span>{profile.gold.toLocaleString()}</span>
+          {/* 朋友列表 */}
+          <button
+            id="friends-btn"
+            className="codm-dock-mini"
+            style={{ height: 32, padding: '0 10px' }}
+            onClick={() => {
+              sfx.playClick();
+              setShowFriendsDrawer(true);
+            }}
+          >
+            <Users size={15} color="#f2c929" /> 朋友 ({onlinePlayers.length})
+          </button>
+
+          {/* 右上極簡懸浮圖示群 (信箱 / NEW / 觀戰鎖定 / 設定) */}
+          <div className="codm-top-icon-group">
+            <button
+              id="mailbox-btn"
+              className="icon-sq-btn"
+              title="信箱（官方公告與獎勵領取）"
+              onClick={() => {
+                sfx.playClick();
+                setShowMailModal(true);
+              }}
+            >
+              <Mail size={16} />
+              {unclaimedMailCount > 0 && <span className="red-dot" />}
+            </button>
+
+            <button
+              id="new-preview-btn"
+              className="icon-sq-btn"
+              title="NEW 新消息與改版預告"
+              style={{ fontWeight: 900, fontSize: '0.68rem', fontFamily: 'var(--font-tactical)', color: '#f2c929' }}
+              onClick={() => {
+                sfx.playClick();
+                setShowNewPreviewModal(true);
+              }}
+            >
+              NEW
+            </button>
+
+            <button
+              id="video-disabled-btn"
+              className="icon-sq-btn disabled"
+              disabled
+              title="觀戰與影音中心（功能尚未開放）"
+            >
+              <Tv size={16} />
+            </button>
+
+            <button
+              id="settings-btn"
+              className="icon-sq-btn"
+              title="系統設定與登出"
+              onClick={() => {
+                sfx.playClick();
+                setShowSettingsModal(true);
+              }}
+            >
+              <Settings size={16} />
+            </button>
           </div>
-
-          <div className="currency-chip" title="星幣（高級點數，用於轉盤與補給箱）">
-            <span style={{ color: 'var(--ice-cyan)', fontSize: '0.82rem' }}>星幣</span>
-            <span>{profile.starCoins.toLocaleString()}</span>
-          </div>
-
-          {/* 設定左邊三個小方格：1. 信箱  2. NEW 預告  3. 影片/電視(設為不可點擊) */}
-          <button
-            id="mailbox-btn"
-            className="icon-sq-btn"
-            title="信箱（官方公告與獎勵領取）"
-            onClick={() => {
-              sfx.playClick();
-              setShowMailModal(true);
-            }}
-          >
-            <Mail size={17} />
-            {unclaimedMailCount > 0 && <span className="red-dot" />}
-          </button>
-
-          <button
-            id="new-preview-btn"
-            className="icon-sq-btn"
-            title="NEW 新消息與改版預告"
-            style={{ fontWeight: 900, fontSize: '0.7rem', fontFamily: 'var(--font-tactical)', color: 'var(--gold-bright)' }}
-            onClick={() => {
-              sfx.playClick();
-              setShowNewPreviewModal(true);
-            }}
-          >
-            NEW
-          </button>
-
-          <button
-            id="video-disabled-btn"
-            className="icon-sq-btn disabled"
-            disabled
-            title="觀戰與影音中心（功能尚未開放）"
-          >
-            <Tv size={17} />
-          </button>
-
-          {/* 設定 */}
-          <button
-            id="settings-btn"
-            className="btn-ghost"
-            onClick={() => {
-              sfx.playClick();
-              setShowSettingsModal(true);
-            }}
-          >
-            <Settings size={16} /> 設定
-          </button>
         </div>
       </header>
 
-      {/* ================= 大廳中段三欄戰術舞台 ================= */}
+      {/* ================= 大廳中段三欄舞台 (CODM 原版比例：左資訊欄 214px + 開闊中央角色 + 右側浮動模式) ================= */}
       <main className="lobby-stage">
-        {/* 左側列：主打神化推薦 + BP 通行證 (12/50) + 轉盤 + 排位徽章 (已去除重複的商店/活動按鈕) */}
         <aside className="lobby-left-rail">
+          {/* 靜音切換小圖示 (貼齊原圖左上) */}
+          <div>
+            <button
+              type="button"
+              className="codm-mute-mini"
+              title={soundOn ? '關閉大廳音效' : '開啟大廳音效'}
+              onClick={() => {
+                const next = !soundOn;
+                sfx.enabled = next;
+                setSoundOn(next);
+                if (next) sfx.playClick();
+              }}
+            >
+              {soundOn ? <Volume2 size={14} /> : <VolumeX size={14} />}
+            </button>
+          </div>
+
+          {/* 1. 主打神化/精選轉盤橫幅 */}
           {lobbyFeaturedDraw && (
             <div
               id="lobby-featured-mythic-card"
@@ -393,18 +427,17 @@ export default function App() {
                 setHubScreen({ section: 'draws', drawId: lobbyFeaturedDraw.id });
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className={`rarity-badge ${lobbyFeaturedDraw.drawType === 'mythic' ? 'rarity-mythic' : 'rarity-legendary'}`}>
-                  {lobbyFeaturedDraw.drawType === 'mythic' ? '神化主打' : '精選轉盤'}
-                </span>
-                <span style={{ fontSize: '0.72rem', color: 'var(--ice-cyan)' }}>立即前往 ▸</span>
-              </div>
-              <div style={{ fontWeight: 900, fontSize: '1.02rem', marginTop: 6 }}>{lobbyFeaturedDraw.featuredWeapon}</div>
               <img src={lobbyFeaturedDraw.bannerImage} alt={lobbyFeaturedDraw.featuredWeapon} className="card-thumb" />
+              <div className="featured-mythic-overlay">
+                <span style={{ fontWeight: 800, fontSize: '0.82rem', color: '#fff', textShadow: '0 1px 3px #000' }}>
+                  {lobbyFeaturedDraw.featuredWeapon}
+                </span>
+                <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#f2c929' }}>前往 ▸</span>
+              </div>
             </div>
           )}
 
-          {/* BP 通行證卡片 + 12/50 等級進度 */}
+          {/* 2. BP 使命手冊卡片 + 右側旋轉菱形階級徽章 */}
           <div
             id="lobby-bp-card"
             className="bp-lobby-card"
@@ -413,14 +446,22 @@ export default function App() {
               setHubScreen({ section: 'bp' });
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="rarity-badge rarity-legendary">BP {bootstrap.battlePass.seasonId}</span>
-              <span style={{ fontFamily: 'var(--font-tactical)', fontWeight: 800, color: 'var(--gold-bright)' }}>
-                階級 {profile.bpTier} / {bootstrap.battlePass.maxTier}
-              </span>
+            <img src="/assets/operator_frost_sovereign.jpg" alt="Battle Pass" className="bp-portrait-thumb" />
+            <div>
+              <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#fff', lineHeight: 1.2 }}>
+                {bootstrap.battlePass.title}
+              </div>
+              <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontFamily: 'var(--font-tactical)' }}>
+                BP {bootstrap.battlePass.seasonId}
+              </div>
             </div>
-            <div style={{ fontSize: '1.22rem', fontWeight: 900, marginTop: 5, letterSpacing: '0.06em' }}>
-              {bootstrap.battlePass.title}
+            <div className="codm-bp-diamond">
+              <div className="codm-bp-diamond-inner">
+                <div style={{ fontSize: '0.54rem', color: '#cbd5e1' }}>階級</div>
+                <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#fff', fontFamily: 'var(--font-tactical)' }}>
+                  {profile.bpTier}
+                </div>
+              </div>
             </div>
             <div className="bp-progress-track">
               <div
@@ -430,7 +471,61 @@ export default function App() {
             </div>
           </div>
 
-          {/* 轉盤中心入口 */}
+          {/* 3. 回歸活動 | 商店 雙欄亮金條 */}
+          <div className="codm-split-strip">
+            <button
+              id="lobby-return-event-btn"
+              type="button"
+              className="codm-split-item gold-glow"
+              onClick={() => {
+                sfx.playClick();
+                setHubScreen({ section: 'events', eventId: bootstrap.activeEvents?.[0]?.id });
+              }}
+            >
+              <Flame size={15} color="#f2c929" />
+              <span>回歸活動</span>
+            </button>
+            <button
+              id="dock-store-btn"
+              type="button"
+              className="codm-split-item"
+              onClick={() => {
+                sfx.playClick();
+                setHubScreen({ section: 'store' });
+              }}
+            >
+              <ShoppingBag size={15} color="#e2e8f0" />
+              <span>商店</span>
+            </button>
+          </div>
+
+          {/* 4. 聖誕回歸活動視覺圖卡 (12/20 — 12/30) */}
+          <div
+            id="dock-events-btn"
+            className="codm-event-banner"
+            onClick={() => {
+              sfx.playClick();
+              setHubScreen({ section: 'events', eventId: bootstrap.activeEvents?.[0]?.id });
+            }}
+          >
+            <img
+              src={bootstrap.activeEvents?.[0]?.bannerImage || '/assets/event_christmas_return_banner.jpg'}
+              alt="聖誕回歸活動"
+            />
+            <div className="codm-event-banner-overlay">
+              <div>
+                <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#fff', lineHeight: 1.2 }}>活動總覽</div>
+                <div style={{ fontSize: '0.66rem', color: '#fde68a', fontFamily: 'var(--font-tactical)' }}>
+                  {bootstrap.activeEvents?.[0]
+                    ? `${bootstrap.activeEvents[0].startDate.slice(5).replace('-', '/')} - ${bootstrap.activeEvents[0].endDate.slice(5).replace('-', '/')}`
+                    : '12/20 - 12/30'}
+                </div>
+              </div>
+              <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#86efac' }}>進行中 ●</span>
+            </div>
+          </div>
+
+          {/* 5. 轉盤中心輕量入口 */}
           <button
             id="lobby-draws-btn"
             className="left-quick-btn"
@@ -439,82 +534,17 @@ export default function App() {
               setHubScreen({ section: 'draws' });
             }}
           >
-            <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 800 }}>
-              <Compass size={19} color="#4ade80" /> 轉盤中心
+            <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700 }}>
+              <Compass size={15} color="#f2c929" /> 轉盤中心
             </span>
-            <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-              {bootstrap.activeDraws.length} 池開放中
-            </span>
-          </button>
-
-          {/* 排位階級總覽按鈕 */}
-          <button
-            id="lobby-rank-btn"
-            className="left-quick-btn"
-            onClick={() => {
-              sfx.playClick();
-              setShowRankLadderModal(true);
-            }}
-          >
-            <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 800 }}>
-              <Award size={19} color={profile.rankTier.color} /> 排位階級：{profile.rankTier.name}
-            </span>
-            <span style={{ fontSize: '0.76rem', color: 'var(--gold-bright)', fontFamily: 'var(--font-tactical)' }}>
-              {profile.rankPoints} PT
+            <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+              {bootstrap.activeDraws.length} 池
             </span>
           </button>
         </aside>
 
-        {/* 正中央：即時 WebGL 3D 立體特戰兵與武器舞台 (可拖曳旋轉 360°) */}
+        {/* 正中央：開闊展示 3D 黃昏哨站與特戰兵 (無旋轉控制按鈕遮擋) */}
         <section className="operator-showcase">
-          <div className="scene-camera-bar">
-            <button
-              id="cam-preset-hangar"
-              type="button"
-              className={`camera-pill-btn ${cameraPreset === 'hangar' ? 'active' : ''}`}
-              onClick={() => {
-                sfx.playClick();
-                setCameraPreset('hangar');
-              }}
-            >
-              全景機庫
-            </button>
-            <button
-              id="cam-preset-weapon"
-              type="button"
-              className={`camera-pill-btn ${cameraPreset === 'weapon' ? 'active' : ''}`}
-              onClick={() => {
-                sfx.playClick();
-                setCameraPreset('weapon');
-              }}
-            >
-              武器特寫
-            </button>
-            <button
-              id="cam-preset-portrait"
-              type="button"
-              className={`camera-pill-btn ${cameraPreset === 'portrait' ? 'active' : ''}`}
-              onClick={() => {
-                sfx.playClick();
-                setCameraPreset('portrait');
-              }}
-            >
-              角色近景
-            </button>
-            <button
-              id="cam-auto-orbit"
-              type="button"
-              className={`camera-pill-btn ${autoOrbit ? 'active' : ''}`}
-              onClick={() => {
-                sfx.playClick();
-                setAutoOrbit((v) => !v);
-              }}
-            >
-              {autoOrbit ? '自動運鏡：開' : '自動運鏡：關'}
-            </button>
-            <span className="drag-hint-badge">拖曳旋轉 360°</span>
-          </div>
-
           <div
             className="equipped-hud-tag"
             onClick={() => {
@@ -522,154 +552,166 @@ export default function App() {
               setArsenalScreen('arsenal');
             }}
           >
-            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', letterSpacing: '0.08em' }}>
-              出戰特戰員：<strong style={{ color: '#fff' }}>{equippedChar.name}</strong>
-            </div>
-            <div style={{ fontSize: '1.02rem', fontWeight: 900, color: 'var(--gold-bright)', marginTop: 2 }}>
-              手持主武器：{activeLoadout.primarySkin || activeLoadout.primaryWeapon}
-            </div>
+            <span style={{ fontSize: '0.74rem', color: '#cbd5e1', marginRight: 8 }}>
+              出戰：<strong style={{ color: '#fff' }}>{equippedChar.name}</strong>
+            </span>
+            <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#f2c929' }}>
+              {activeLoadout.primarySkin || activeLoadout.primaryWeapon}
+            </span>
           </div>
         </section>
 
-        {/* 右側列：四大遊戲模式入口 (皆先進入專屬模式準備/章節介面) */}
+        {/* 右側列：CODM 無重框漂浮文字模式列表 + 六角徽章 */}
         <aside className="lobby-right-modes">
-          <div
+          <button
+            id="lobby-rank-btn"
+            type="button"
+            className="mode-entry-plate"
+            onClick={() => {
+              sfx.playClick();
+              setShowRankLadderModal(true);
+            }}
+          >
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '1.14rem', fontWeight: 700, letterSpacing: '0.06em' }}>排位賽</div>
+              <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>
+                {profile.rankTier.name} · {profile.rankPoints} PT
+              </div>
+            </div>
+            <div className="mode-plate-hex hex-rank">
+              <Award size={18} />
+            </div>
+          </button>
+
+          <button
             id="mode-btn-mp"
+            type="button"
             className="mode-entry-plate"
             onClick={() => {
               sfx.playClick();
               setActiveModeScreen('mp');
             }}
           >
-            <div className="mode-plate-tag tag-mp">多人</div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '1.16rem', fontWeight: 900, letterSpacing: '0.06em' }}>多人模式</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>經典爆破・據點・限時玩法</div>
+              <div style={{ fontSize: '1.14rem', fontWeight: 700, letterSpacing: '0.06em' }}>多人模式</div>
+              <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>經典爆破・據點爭奪</div>
             </div>
-          </div>
+            <div className="mode-plate-hex hex-mp">MP</div>
+          </button>
 
-          <div
+          <button
             id="mode-btn-br"
+            type="button"
             className="mode-entry-plate"
             onClick={() => {
               sfx.playClick();
               setActiveModeScreen('br');
             }}
           >
-            <div className="mode-plate-tag tag-br">戰場</div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '1.16rem', fontWeight: 900, letterSpacing: '0.06em' }}>戰場模式</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>生存大逃殺・地面行動</div>
+              <div style={{ fontSize: '1.14rem', fontWeight: 700, letterSpacing: '0.06em' }}>戰場模式</div>
+              <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>生存大逃殺・地面行動</div>
             </div>
-          </div>
+            <div className="mode-plate-hex hex-br">BR</div>
+          </button>
 
-          <div
+          <button
             id="mode-btn-pve"
+            type="button"
             className="mode-entry-plate"
             onClick={() => {
               sfx.playClick();
               setActiveModeScreen('pve');
             }}
           >
-            <div className="mode-plate-tag tag-pve">打怪</div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '1.16rem', fontWeight: 900, letterSpacing: '0.06em' }}>打怪模式</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>1~6人小隊・9大異變層域</div>
+              <div style={{ fontSize: '1.14rem', fontWeight: 700, letterSpacing: '0.06em' }}>打怪模式</div>
+              <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>1~6人小隊・9大異變層域</div>
             </div>
-          </div>
+            <div className="mode-plate-hex hex-pve">PVE</div>
+          </button>
 
-          <div
+          <button
             id="mode-btn-story"
+            type="button"
             className="mode-entry-plate"
             onClick={() => {
               sfx.playClick();
               setActiveModeScreen('story');
             }}
           >
-            <div className="mode-plate-tag tag-story">劇情</div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '1.16rem', fontWeight: 900, letterSpacing: '0.06em' }}>劇情模式</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>三大獨立戰役・22道章節</div>
+              <div style={{ fontSize: '1.14rem', fontWeight: 700, letterSpacing: '0.06em' }}>劇情模式</div>
+              <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>三大獨立戰役・22道章節</div>
             </div>
-          </div>
+            <div className="mode-plate-hex hex-story">STORY</div>
+          </button>
         </aside>
       </main>
 
-      {/* ================= 底部主功能列 (已去重：同名稱按鈕全畫面唯一！) ================= */}
+      {/* ================= 底部列：左聊天+戰隊；右炭灰背包+角色 ================= */}
       <footer className="lobby-bottombar">
-        <div className="publisher-mark">
-          <strong>{bootstrap.gameConfig.gameTitle}</strong>
-          <span>{bootstrap.gameConfig.publisher} ® ｜ VER {bootstrap.gameConfig.version}</span>
-        </div>
-
-        <nav className="bottom-nav-dock">
+        <div className="bottom-left-cluster">
           <button
-            id="dock-store-btn"
-            className="dock-tab-btn"
+            id="live-chat-btn"
+            type="button"
+            className="codm-chat-strip"
             onClick={() => {
               sfx.playClick();
-              setHubScreen({ section: 'store' });
+              setShowFriendsDrawer(true);
             }}
           >
-            <ShoppingBag size={17} /> 商店
+            <MessageSquare size={14} color="#f2c929" />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {chats[chats.length - 1]
+                ? `${chats[chats.length - 1].sender}: ${chats[chats.length - 1].text}`
+                : '點擊開啟世界即時聊天室...'}
+            </span>
           </button>
+
           <button
             id="dock-clan-btn"
-            className="dock-tab-btn"
+            type="button"
+            className="codm-dock-mini"
             onClick={() => {
               sfx.playClick();
               setHubScreen({ section: 'clan' });
             }}
           >
-            <Users size={17} /> 戰隊
+            <Flag size={14} color="#f2c929" /> 戰隊
           </button>
-          <button
-            id="dock-events-btn"
-            className="dock-tab-btn"
-            onClick={() => {
-              sfx.playClick();
-              setHubScreen({ section: 'events' });
-            }}
-          >
-            <Flame size={17} /> 活動
-          </button>
+
+          <span className="publisher-mark">
+            {bootstrap.gameConfig.gameTitle} · {bootstrap.gameConfig.publisher}
+          </span>
+        </div>
+
+        <div className="bottom-right-dock">
           <button
             id="dock-character-btn"
-            className="dock-tab-btn"
+            type="button"
+            className="codm-dock-mini"
+            style={{ height: 40, padding: '0 14px' }}
             onClick={() => {
               sfx.playClick();
               setArsenalScreen('character');
             }}
           >
-            <Shield size={17} /> 角色
+            <Shield size={15} color="#cbd5e1" /> 角色
           </button>
+
           <button
             id="dock-arsenal-btn"
+            type="button"
             className="dock-tab-btn"
             onClick={() => {
               sfx.playClick();
               setArsenalScreen('arsenal');
             }}
           >
-            <Wrench size={17} /> 武器庫
+            <Briefcase size={16} color="#f2c929" /> 背包／武器庫
           </button>
-        </nav>
-
-        {/* 右下即時世界頻道預覽 */}
-        <button
-          id="live-chat-btn"
-          className="btn-ghost"
-          style={{ maxWidth: 250, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}
-          onClick={() => {
-            sfx.playClick();
-            setShowFriendsDrawer(true);
-          }}
-        >
-          <MessageSquare size={15} color="var(--gold-primary)" />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontSize: '0.8rem' }}>
-            {chats[chats.length - 1] ? `${chats[chats.length - 1].sender}: ${chats[chats.length - 1].text}` : '即時戰術聊天室'}
-          </span>
-        </button>
+        </div>
       </footer>
 
       {/* ================= 子畫面渲染 ================= */}
@@ -701,6 +743,7 @@ export default function App() {
         <DrawsStoreBpScreen
           initialSection={hubScreen.section}
           initialDrawId={hubScreen.drawId}
+          initialEventId={hubScreen.eventId}
           bootstrap={bootstrap}
           profile={profile}
           token={token}

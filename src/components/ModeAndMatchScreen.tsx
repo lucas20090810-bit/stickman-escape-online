@@ -59,28 +59,30 @@ export default function ModeAndMatchScreen({
   // 多人模式選項
   const [isRanked, setIsRanked] = useState<boolean>(modeType === 'mp' || modeType === 'br');
   const [mpGroup, setMpGroup] = useState<'core' | 'ltm' | 'practice'>('core');
-  const [selectedMpMode, setSelectedMpMode] = useState<string>(bootstrap.modes.multiplayer.coreModes[0]);
-  const [selectedMpMap, setSelectedMpMap] = useState<string>('隨機');
+  const [selectedMpMode, setSelectedMpMode] = useState<string>(bootstrap.modes.multiplayer.coreModes[0] || '經典爆破');
+  const [selectedMpMap, setSelectedMpMap] = useState<string>(bootstrap.modes.multiplayer.coreMaps[0] || '隨機');
 
   // 戰場模式選項
   const [brSubIdx, setBrSubIdx] = useState<number>(0);
   const brSub = bootstrap.modes.battleRoyale.subModes[brSubIdx] || bootstrap.modes.battleRoyale.subModes[0];
-  const [brTeamSize, setBrTeamSize] = useState<string>(brSub.teamSizes[3] || brSub.teamSizes[0]);
-  const [brRule, setBrRule] = useState<string>(brSub.rules[0]);
-  const [brMap, setBrMap] = useState<string>(brSub.maps[0]);
+  const [brTeamSize, setBrTeamSize] = useState<string>(brSub?.teamSizes[3] || brSub?.teamSizes[0] || '1人');
+  const [brRule, setBrRule] = useState<string>(brSub?.rules[0] || '經典');
+  const [brMap, setBrMap] = useState<string>(brSub?.maps[0] || '焦土戰線');
 
   // 打怪模式選項
-  const [pveMode, setPveMode] = useState<string>(bootstrap.modes.pveMonster.modes[0]);
-  const [pveSize, setPveSize] = useState<string>(bootstrap.modes.pveMonster.teamSizes[3]);
-  const [pveLayer, setPveLayer] = useState<string>(bootstrap.modes.pveMonster.layers[0]);
-  const [pveDiff, setPveDiff] = useState<string>(bootstrap.modes.pveMonster.difficulties[2]);
+  const [pveMode, setPveMode] = useState<string>(bootstrap.modes.pveMonster.modes[0] || '無盡模式');
+  const [pveSize, setPveSize] = useState<string>(bootstrap.modes.pveMonster.teamSizes[3] || bootstrap.modes.pveMonster.teamSizes[0] || '四人');
+  const [pveLayer, setPveLayer] = useState<string>(bootstrap.modes.pveMonster.layers[0] || '基礎層');
+  const [pveDiff, setPveDiff] = useState<string>(bootstrap.modes.pveMonster.difficulties[2] || bootstrap.modes.pveMonster.difficulties[0] || '普通');
 
   // 劇情模式獨立戰役與章節選擇
-  const [selectedCampaignId, setSelectedCampaignId] = useState<string>(bootstrap.modes.storyCampaigns[0].id);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string>(bootstrap.modes.storyCampaigns[0]?.id || '');
   const activeCampaign =
     bootstrap.modes.storyCampaigns.find((c) => c.id === selectedCampaignId) || bootstrap.modes.storyCampaigns[0];
-  const clearedChap = profile.storyProgress[activeCampaign.id] || 0;
-  const [selectedChapterNum, setSelectedChapterNum] = useState<number>(Math.min(activeCampaign.chapters.length, clearedChap + 1));
+  const clearedChap = activeCampaign ? profile.storyProgress[activeCampaign.id] || 0 : 0;
+  const [selectedChapterNum, setSelectedChapterNum] = useState<number>(
+    activeCampaign?.chapters.length ? Math.min(activeCampaign.chapters.length, clearedChap + 1) : 1
+  );
 
   // 配對狀態 (選項 A: 配對讀秒->找到對手; 選項 B: 進入模擬對戰結算)
   const [matchPhase, setMatchPhase] = useState<'idle' | 'searching' | 'found' | 'settled'>('idle');

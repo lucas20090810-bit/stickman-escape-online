@@ -64,9 +64,8 @@ export default function AuthScreen({ gameTitle, publisher, version, onAuthSucces
         mode="auth"
         characterId="char_mythic_frost"
         characterRarity="mythic"
-        weaponName="F2000"
+        characterCutout="/assets/cutout_frost.webp"
         weaponSkin="F2000 - 凜冽破曉"
-        autoOrbit={true}
       />
       <div
         style={{
@@ -74,7 +73,8 @@ export default function AuthScreen({ gameTitle, publisher, version, onAuthSucces
           inset: 0,
           zIndex: 1,
           pointerEvents: 'none',
-          background: 'radial-gradient(circle at 50% 45%, hsla(215, 30%, 6%, 0.28), hsla(215, 32%, 4%, 0.72))',
+          background:
+            'radial-gradient(circle at 52% 45%, rgba(14, 18, 23, 0.18) 0%, rgba(10, 14, 18, 0.78) 100%)',
         }}
       />
 

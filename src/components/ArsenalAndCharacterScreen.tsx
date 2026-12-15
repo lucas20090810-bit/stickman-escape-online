@@ -83,7 +83,7 @@ export default function ArsenalAndCharacterScreen({
     }
     sfx.playRewardFanfare(false);
     onProfileUpdate(data.profile);
-    onToast(`已花費 800 金幣解鎖【${wpn.name}】！`);
+    onToast(`已花費 ${(data.priceGold ?? wpn.unlockPriceGold ?? 800).toLocaleString()} 金幣解鎖【${wpn.name}】！`);
   };
 
   const equipWeapon = (wpn: WeaponDef, skinName = '') => {
@@ -137,7 +137,7 @@ export default function ArsenalAndCharacterScreen({
                 setTab('arsenal');
               }}
             >
-              <Wrench size={16} /> 武器庫與戰術背包 (108 把武器)
+              <Wrench size={16} /> 武器庫與戰術背包 ({bootstrap.weapons.length} 把武器)
             </button>
             <button
               className={tab === 'character' ? 'btn-tactical' : 'btn-ghost'}
@@ -266,6 +266,22 @@ export default function ArsenalAndCharacterScreen({
                             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{wpn.categoryLabel}</span>
                           </div>
 
+                          {wpn.image && (
+                            <img
+                              src={wpn.image}
+                              alt={wpn.name}
+                              style={{
+                                width: '100%',
+                                height: 84,
+                                objectFit: 'contain',
+                                background: 'rgba(10, 14, 20, 0.72)',
+                                border: '1px solid var(--line-subtle)',
+                                marginBottom: 8,
+                                padding: 4,
+                              }}
+                            />
+                          )}
+
                           {/* 五維槍匠數值條 */}
                           <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr 28px', gap: '4px 8px', alignItems: 'center', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                             {[
@@ -333,7 +349,7 @@ export default function ArsenalAndCharacterScreen({
                               style={{ width: '100%', color: 'var(--gold-bright)' }}
                               onClick={() => handleUnlockBaseWeapon(wpn)}
                             >
-                              <Unlock size={15} /> 花費 800 金幣解鎖
+                              <Unlock size={15} /> 花費 {(wpn.unlockPriceGold ?? 800).toLocaleString()} 金幣解鎖
                             </button>
                           )}
                         </div>
@@ -425,6 +441,7 @@ export default function ArsenalAndCharacterScreen({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(265px, 1fr))', gap: 18 }}>
             {bootstrap.characters.map((char) => {
               const owned =
+                Boolean(char.unlockedByDefault) ||
                 char.id === 'char_default_operator' ||
                 ownedItemIds.has(char.id) ||
                 profile.inventory.some((i) => i.item_name === char.name);

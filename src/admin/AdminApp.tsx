@@ -1,25 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import {
   Bell,
-  Box,
+  Calendar,
   CheckCircle2,
+  Crosshair,
   Download,
   Flame,
   Gift,
   LogOut,
   Megaphone,
   RefreshCw,
-  Search,
   Send,
-  Settings,
   ShieldCheck,
   Sparkles,
-  Star,
-  ToggleLeft,
-  ToggleRight,
   Users,
 } from 'lucide-react';
-import type { LuckyDrawDef, SupplyCrateDef } from '../types.ts';
+import type {
+  CharacterDef,
+  LuckyDrawDef,
+  MediaAssetMeta,
+  ModesCatalog,
+  ReturnEventDef,
+  SupplyCrateDef,
+  WeaponDef,
+} from '../types.ts';
+import DrawsManager from './DrawsManager.tsx';
+import ModesManager from './ModesManager.tsx';
+import ArsenalFactory from './ArsenalFactory.tsx';
+import EventZipManager from './EventZipManager.tsx';
 
 interface AdminState {
   gameConfig: {
@@ -36,6 +44,11 @@ interface AdminState {
   };
   drawsVault: LuckyDrawDef[];
   cratesStore: SupplyCrateDef[];
+  eventsCatalog: ReturnEventDef[];
+  weaponsCatalog: WeaponDef[];
+  charactersCatalog: CharacterDef[];
+  modesCatalog: ModesCatalog;
+  mediaAssets?: MediaAssetMeta[];
   users: {
     id: number;
     username: string;
@@ -50,7 +63,7 @@ interface AdminState {
     activity: string;
   }[];
   onlineCount: number;
-  grantableItems: { id: string; name: string; itemType: string; rarity: string; baseWeapon?: string }[];
+  grantableItems: { id: string; name: string; itemType: string; rarity: string; baseWeapon?: string; image?: string }[];
   canExportSource?: boolean;
 }
 
@@ -62,7 +75,7 @@ export default function AdminApp() {
   const [loginErr, setLoginErr] = useState('');
 
   const [state, setState] = useState<AdminState | null>(null);
-  const [tab, setTab] = useState<'announce' | 'draws' | 'ltm' | 'mail'>('announce');
+  const [tab, setTab] = useState<'announce' | 'draws' | 'modes' | 'arsenal' | 'events' | 'mail'>('announce');
   const [feedback, setFeedback] = useState('');
   const [downloadingZip, setDownloadingZip] = useState(false);
 
@@ -76,12 +89,6 @@ export default function AdminApp() {
   const [newPreviewTitle, setNewPreviewTitle] = useState('');
   const [newPreviewContent, setNewPreviewContent] = useState('');
   const [marqueeInput, setMarqueeInput] = useState('');
-
-  // 轉盤篩選與價格編輯
-  const [drawFilter, setDrawFilter] = useState<'all' | 'mythic' | 'dual_legendary' | 'archive' | 'legendary' | 'active_only'>('all');
-  const [drawSearch, setDrawSearch] = useState('');
-  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
-  const [priceDraft, setPriceDraft] = useState<string>('');
 
   // 信箱發獎表單
   const [mailTarget, setMailTarget] = useState<string>('all');
@@ -214,69 +221,6 @@ export default function AdminApp() {
     showToast('全服跑馬燈已即時推播至所有線上玩家大廳！');
   };
 
-  const toggleDraw = async (draw: LuckyDrawDef, nextActive: boolean) => {
-    await fetch('/api/admin/draws/update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ drawId: draw.id, active: nextActive }),
-    });
-    await fetchState();
-    showToast(`${draw.title} 已即時${nextActive ? '【回歸上架】' : '【封存下架】'}！`);
-  };
-
-  const setFeaturedDraw = async (draw: LuckyDrawDef) => {
-    await fetch('/api/admin/draws/update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ drawId: draw.id, active: true, isLobbyFeatured: true }),
-    });
-    await fetchState();
-    showToast(`大廳左上主打推薦已即時切換為：${draw.featuredWeapon}！`);
-  };
-
-  const saveDrawPrices = async (drawId: string, resetAllProgress: boolean) => {
-    const parsed = priceDraft
-      .split(/[,，\s]+/)
-      .map((n) => Number(n.trim()))
-      .filter((n) => !Number.isNaN(n) && n >= 0);
-    if (parsed.length !== 10) {
-      alert('請輸入剛好 10 個數字（代表第 1 抽到第 10 抽的星幣價格，用逗號分隔）');
-      return;
-    }
-    await fetch('/api/admin/draws/update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ drawId, prices: parsed, resetAllProgress }),
-    });
-    setEditingPriceId(null);
-    await fetchState();
-    showToast('10 抽星幣價格已即時更新同步至前台！');
-  };
-
-  const toggleCrate = async (crate: SupplyCrateDef) => {
-    await fetch('/api/admin/crates/update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ crateId: crate.id, active: !crate.active }),
-    });
-    await fetchState();
-    showToast(`${crate.name} 已${!crate.active ? '上架' : '下架'}！`);
-  };
-
-  const toggleLimitedItem = async (kind: 'limitedModes' | 'limitedMaps', id: string) => {
-    if (!state) return;
-    const updatedList = state.gameConfig[kind].map((item) =>
-      item.id === id ? { ...item, active: !item.active } : item
-    );
-    await fetch('/api/admin/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ pushPopup: false, config: { [kind]: updatedList } }),
-    });
-    await fetchState();
-    showToast('限時活動開放清單已零秒同步至所有線上玩家！');
-  };
-
   const handleSendMail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!state) return;
@@ -400,13 +344,6 @@ export default function AdminApp() {
     );
   }
 
-  const filteredDraws = (state?.drawsVault || []).filter((d) => {
-    if (drawFilter === 'active_only' && !d.active) return false;
-    if (drawFilter !== 'all' && drawFilter !== 'active_only' && d.drawType !== drawFilter) return false;
-    if (drawSearch.trim() && !d.title.toLowerCase().includes(drawSearch.trim().toLowerCase())) return false;
-    return true;
-  });
-
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-obsidian)' }}>
       {/* 頂部導覽 */}
@@ -482,7 +419,7 @@ export default function AdminApp() {
         </div>
       )}
 
-      {/* 四大營運分頁切換 */}
+      {/* 六大營運分頁切換 */}
       <nav
         style={{
           display: 'flex',
@@ -493,28 +430,46 @@ export default function AdminApp() {
         }}
       >
         <button
+          id="admin-tab-announce"
           className={tab === 'announce' ? 'btn-tactical' : 'btn-ghost'}
           onClick={() => setTab('announce')}
         >
-          <Megaphone size={17} /> 1. 版本公告 & 預告推播
+          <Megaphone size={17} /> 1. 公告 & 預告推播
         </button>
         <button
+          id="admin-tab-draws"
           className={tab === 'draws' ? 'btn-tactical' : 'btn-ghost'}
           onClick={() => setTab('draws')}
         >
-          <Sparkles size={17} /> 2. 轉盤寶庫回歸 & 補給箱 ({state?.drawsVault.filter((d) => d.active).length}/{state?.drawsVault.length})
+          <Sparkles size={17} /> 2. 轉盤寶庫（新增 / 傳圖） ({state?.drawsVault.filter((d) => d.active).length ?? 0}/{state?.drawsVault.length ?? 0})
         </button>
         <button
-          className={tab === 'ltm' ? 'btn-tactical' : 'btn-ghost'}
-          onClick={() => setTab('ltm')}
+          id="admin-tab-modes"
+          className={tab === 'modes' ? 'btn-tactical' : 'btn-ghost'}
+          onClick={() => setTab('modes')}
         >
-          <Flame size={17} /> 3. 限時特別模式 & 地圖開關
+          <Flame size={17} /> 3. 模式 & 地圖管理
         </button>
         <button
+          id="admin-tab-arsenal"
+          className={tab === 'arsenal' ? 'btn-tactical' : 'btn-ghost'}
+          onClick={() => setTab('arsenal')}
+        >
+          <Crosshair size={17} /> 4. 武器 & 角色工廠 ({state?.weaponsCatalog?.length ?? 0})
+        </button>
+        <button
+          id="admin-tab-events"
+          className={tab === 'events' ? 'btn-tactical' : 'btn-ghost'}
+          onClick={() => setTab('events')}
+        >
+          <Calendar size={17} /> 5. 活動頁面（範本 / .zip） ({state?.eventsCatalog?.filter((e) => e.active).length ?? 0}/{state?.eventsCatalog?.length ?? 0})
+        </button>
+        <button
+          id="admin-tab-mail"
           className={tab === 'mail' ? 'btn-tactical' : 'btn-ghost'}
           onClick={() => setTab('mail')}
         >
-          <Gift size={17} /> 4. 信箱發獎勵 & 玩家名單
+          <Gift size={17} /> 6. 信箱發獎 & 玩家名單
         </button>
       </nav>
 
@@ -644,238 +599,42 @@ export default function AdminApp() {
           </div>
         )}
 
-        {tab === 'draws' && (
-          <div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 12,
-                marginBottom: 16,
-                padding: 16,
-                background: 'var(--bg-panel-solid)',
-                border: '1px solid var(--line-strong)',
-              }}
-            >
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {[
-                  { k: 'all', label: `全部轉盤 (${state?.drawsVault.length || 0})` },
-                  { k: 'active_only', label: `目前上架中 (${state?.drawsVault.filter((d) => d.active).length || 0})` },
-                  { k: 'mythic', label: '神化武器 (16)' },
-                  { k: 'dual_legendary', label: '雙傳奇回歸 (2)' },
-                  { k: 'archive', label: '賽季典藏 (11)' },
-                  { k: 'legendary', label: '傳奇武器 (60)' },
-                ].map((f) => (
-                  <button
-                    key={f.k}
-                    className={drawFilter === f.k ? 'btn-tactical' : 'btn-ghost'}
-                    onClick={() => setDrawFilter(f.k as typeof drawFilter)}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg-obsidian)', border: '1px solid var(--line-strong)', padding: '6px 12px' }}>
-                <Search size={16} color="var(--text-secondary)" />
-                <input
-                  placeholder="搜尋武器或造型名 (如 F2000、萬聖、超重低音)..."
-                  value={drawSearch}
-                  onChange={(e) => setDrawSearch(e.target.value)}
-                  style={{ background: 'transparent', border: 'none', color: '#fff', outline: 'none', minWidth: 240 }}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 14, marginBottom: 32 }}>
-              {filteredDraws.map((draw) => (
-                <div
-                  key={draw.id}
-                  style={{
-                    padding: 16,
-                    background: draw.active ? 'hsla(215, 24%, 15%, 0.96)' : 'hsla(215, 24%, 10%, 0.75)',
-                    border: draw.isLobbyFeatured
-                      ? '1px solid var(--gold-bright)'
-                      : draw.active
-                      ? '1px solid hsla(152, 68%, 45%, 0.5)'
-                      : '1px solid var(--line-subtle)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
-                    <div>
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
-                        <span className={`rarity-badge ${draw.drawType === 'mythic' ? 'rarity-mythic' : 'rarity-legendary'}`}>
-                          {draw.drawType === 'mythic'
-                            ? '神化'
-                            : draw.drawType === 'dual_legendary'
-                            ? '雙傳奇'
-                            : draw.drawType === 'archive'
-                            ? `典藏 ${draw.seasonTag || ''}`
-                            : '傳奇'}
-                        </span>
-                        {draw.collabTag && <span className="rarity-badge rarity-epic">{draw.collabTag}</span>}
-                        {draw.isLobbyFeatured && (
-                          <span className="rarity-badge" style={{ background: 'var(--gold-primary)', color: '#000' }}>
-                            ★ 大廳左上主打中
-                          </span>
-                        )}
-                      </div>
-                      <h3 style={{ fontSize: '0.98rem', fontWeight: 800 }}>{draw.featuredWeapon}</h3>
-                      {draw.secondaryFeatured && (
-                        <div style={{ fontSize: '0.82rem', color: 'var(--gold-bright)' }}>＋ {draw.secondaryFeatured}</div>
-                      )}
-                    </div>
-
-                    <button
-                      className={draw.active ? 'btn-tactical' : 'btn-ghost'}
-                      style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                      onClick={() => toggleDraw(draw, !draw.active)}
-                    >
-                      {draw.active ? (
-                        <>
-                          <ToggleRight size={16} /> 上架中 (點擊下架)
-                        </>
-                      ) : (
-                        <>
-                          <ToggleLeft size={16} /> 封存中 (一鍵回歸)
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: 10 }}>
-                    目前 10 抽星幣：{draw.prices.join(' → ')}
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {!draw.isLobbyFeatured && (
-                      <button
-                        className="btn-ghost"
-                        style={{ fontSize: '0.78rem', padding: '5px 10px' }}
-                        onClick={() => setFeaturedDraw(draw)}
-                      >
-                        <Star size={13} /> 設為大廳左上主打
-                      </button>
-                    )}
-                    <button
-                      className="btn-ghost"
-                      style={{ fontSize: '0.78rem', padding: '5px 10px' }}
-                      onClick={() => {
-                        setEditingPriceId(editingPriceId === draw.id ? null : draw.id);
-                        setPriceDraft(draw.prices.join(', '));
-                      }}
-                    >
-                      <Settings size={13} /> 修改星幣價格
-                    </button>
-                  </div>
-
-                  {editingPriceId === draw.id && (
-                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--line-subtle)' }}>
-                      <label style={{ fontSize: '0.76rem', color: 'var(--gold-bright)' }}>
-                        輸入 10 抽星幣價格（以逗號分隔）：
-                      </label>
-                      <input
-                        value={priceDraft}
-                        onChange={(e) => setPriceDraft(e.target.value)}
-                        style={{ width: '100%', padding: 7, margin: '6px 0 8px', background: 'var(--bg-obsidian)', border: '1px solid var(--line-strong)', color: '#fff', fontSize: '0.82rem' }}
-                      />
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button className="btn-tactical" style={{ fontSize: '0.78rem', padding: '5px 10px' }} onClick={() => saveDrawPrices(draw.id, false)}>
-                          儲存價格 (保留抽獎進度)
-                        </button>
-                        <button className="btn-ghost" style={{ fontSize: '0.78rem', padding: '5px 10px' }} onClick={() => saveDrawPrices(draw.id, true)}>
-                          儲存並重置全服本池進度
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <h2 style={{ fontSize: '1.1rem', fontWeight: 900, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Box size={19} color="var(--gold-primary)" /> 18 款綜合補給箱上架管理
-            </h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
-              {state?.cratesStore.map((crate) => (
-                <div
-                  key={crate.id}
-                  style={{
-                    padding: 14,
-                    background: crate.active ? 'var(--bg-panel-solid)' : 'hsla(215,24%,10%,0.65)',
-                    border: crate.active ? '1px solid hsla(43, 93%, 52%, 0.45)' : '1px solid var(--line-subtle)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>{crate.name}</div>
-                    <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                      單抽 {crate.priceStarCoins} 星幣 / 十連 {crate.tenPullPrice}
-                    </div>
-                  </div>
-                  <button
-                    className={crate.active ? 'btn-tactical' : 'btn-ghost'}
-                    style={{ padding: '6px 10px', fontSize: '0.78rem' }}
-                    onClick={() => toggleCrate(crate)}
-                  >
-                    {crate.active ? '上架中' : '一鍵上架'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+        {state && tab === 'draws' && (
+          <DrawsManager
+            token={token}
+            drawsVault={state.drawsVault || []}
+            cratesStore={state.cratesStore || []}
+            weaponsCatalog={state.weaponsCatalog || []}
+            onRefresh={async () => {
+              await fetchState();
+            }}
+            onToast={showToast}
+          />
         )}
 
-        {tab === 'ltm' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 24 }}>
-            <section style={{ background: 'var(--bg-panel-solid)', border: '1px solid var(--line-strong)', padding: 20 }}>
-              <h2 style={{ fontSize: '1.05rem', marginBottom: 6, color: 'var(--gold-bright)' }}>
-                多人模式：20 種限時特別玩法開關
-              </h2>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
-                開啟後，玩家在「多人模式」選單中會立即看到該限時玩法。
-              </p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                {state?.gameConfig.limitedModes.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => toggleLimitedItem('limitedModes', m.id)}
-                    className={m.active ? 'btn-tactical' : 'btn-ghost'}
-                    style={{ justifyContent: 'space-between' }}
-                  >
-                    <span>{m.name}</span>
-                    <span style={{ fontSize: '0.75rem' }}>{m.active ? '開放中' : '關閉'}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
+        {state && state.modesCatalog && tab === 'modes' && (
+          <ModesManager
+            token={token}
+            modesCatalog={state.modesCatalog}
+            limitedModes={state.gameConfig.limitedModes || []}
+            limitedMaps={state.gameConfig.limitedMaps || []}
+            onRefresh={async () => {
+              await fetchState();
+            }}
+            onToast={showToast}
+          />
+        )}
 
-            <section style={{ background: 'var(--bg-panel-solid)', border: '1px solid var(--line-strong)', padding: 20 }}>
-              <h2 style={{ fontSize: '1.05rem', marginBottom: 6, color: 'var(--ice-cyan)' }}>
-                多人模式：11 張限時節慶特別地圖開關
-              </h2>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
-                開啟後，玩家在「多人模式」地圖庫中會立即看到該節慶特別地圖。
-              </p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10 }}>
-                {state?.gameConfig.limitedMaps.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => toggleLimitedItem('limitedMaps', m.id)}
-                    className={m.active ? 'btn-tactical' : 'btn-ghost'}
-                    style={{ justifyContent: 'space-between' }}
-                  >
-                    <span>{m.name}</span>
-                    <span style={{ fontSize: '0.75rem' }}>{m.active ? '開放中' : '未開放'}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          </div>
+        {state && tab === 'arsenal' && (
+          <ArsenalFactory
+            token={token}
+            weaponsCatalog={state.weaponsCatalog || []}
+            charactersCatalog={state.charactersCatalog || []}
+            onRefresh={async () => {
+              await fetchState();
+            }}
+            onToast={showToast}
+          />
         )}
 
         {tab === 'mail' && (
@@ -1011,6 +770,19 @@ export default function AdminApp() {
               </div>
             </section>
           </div>
+        )}
+
+        {state && tab === 'events' && (
+          <EventZipManager
+            token={token}
+            eventsCatalog={state.eventsCatalog || []}
+            drawsVault={state.drawsVault || []}
+            grantableItems={state.grantableItems || []}
+            onRefresh={async () => {
+              await fetchState();
+            }}
+            onToast={showToast}
+          />
         )}
       </main>
     </div>

@@ -1,11 +1,24 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Box, Check, Crown, Flame, Gift, ShoppingBag, Sparkles, Trophy, Users } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Box,
+  Calendar,
+  Check,
+  Crown,
+  Flame,
+  Gift,
+  ShoppingBag,
+  Sparkles,
+  Trophy,
+  Users,
+} from 'lucide-react';
 import { sfx } from '../utils/sound.ts';
-import type { BootstrapData, DrawRewardItem, LuckyDrawDef, UserProfile } from '../types.ts';
+import type { BootstrapData, DrawRewardItem, EventRewardDef, LuckyDrawDef, ReturnEventDef, UserProfile } from '../types.ts';
 
 interface Props {
   initialSection: 'draws' | 'store' | 'bp' | 'clan' | 'events';
   initialDrawId?: string;
+  initialEventId?: string;
   bootstrap: BootstrapData;
   profile: UserProfile;
   token: string;
@@ -17,6 +30,7 @@ interface Props {
 export default function DrawsStoreBpScreen({
   initialSection,
   initialDrawId,
+  initialEventId,
   bootstrap,
   profile,
   token,
@@ -33,6 +47,125 @@ export default function DrawsStoreBpScreen({
   );
   const currentDraw: LuckyDrawDef | undefined =
     activeDraws.find((d) => d.id === selectedDrawId) || activeDraws[0];
+
+  // 限時回歸活動狀態 & 自訂 .zip 活動沙盒通訊
+  const activeEvents = bootstrap.activeEvents || [];
+  const [selectedEventId, setSelectedEventId] = useState<string>(
+    initialEventId || activeEvents[0]?.id || 'daily_checkin'
+  );
+  const [eventSubTab, setEventSubTab] = useState<'signin' | 'missions'>('signin');
+  const [claimingEventKey, setClaimingEventKey] = useState<string>('');
+  const customIframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  const selectedEventObj = activeEvents.find((e) => e.id === selectedEventId);
+  const bridgeStateRef = useRef({ profile, selectedEventObj, token, onProfileUpdate, onToast });
+  bridgeStateRef.current = { profile, selectedEventObj, token, onProfileUpdate, onToast };
+
+  useEffect(() => {
+    const handleBridgeMessage = async (ev: MessageEvent) => {
+      if (!customIframeRef.current?.contentWindow || ev.source !== customIframeRef.current.contentWindow) {
+        return;
+      }
+      const msg = (ev.data || {}) as {
+        type?: string;
+        reqId?: string;
+        payload?: { rewardId?: string; drawId?: string; message?: string };
+      };
+      const cur = bridgeStateRef.current;
+      const win = customIframeRef.current.contentWindow;
+      const evtId = cur.selectedEventObj?.id || '';
+      const claims = evtId ? cur.profile.eventClaims?.[evtId] || [] : [];
+
+      if (msg.type === 'STICKMAN_GET_INIT' && msg.reqId) {
+        win.postMessage(
+          {
+            type: 'STICKMAN_EVENT_REPLY',
+            reqId: msg.reqId,
+            payload: { profile: cur.profile, event: cur.selectedEventObj, claims },
+          },
+          '*'
+        );
+      } else if (msg.type === 'STICKMAN_CLAIM' && msg.reqId) {
+        if (!cur.selectedEventObj) {
+          win.postMessage(
+            { type: 'STICKMAN_EVENT_REPLY', reqId: msg.reqId, payload: { ok: false, error: '活動尚未啟用' } },
+            '*'
+          );
+          return;
+        }
+        try {
+          const res = await fetch('/api/events/claim', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cur.token}` },
+            body: JSON.stringify({
+              eventId: cur.selectedEventObj.id,
+              claimType: 'custom',
+              targetKey: msg.payload?.rewardId || '',
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            cur.onToast(data.error || '領取失敗');
+            win.postMessage(
+              { type: 'STICKMAN_EVENT_REPLY', reqId: msg.reqId, payload: { ok: false, error: data.error || '領取失敗' } },
+              '*'
+            );
+            return;
+          }
+          sfx.playRewardFanfare(true);
+          cur.onProfileUpdate(data.profile);
+          cur.onToast(`領取成功：${data.grantedSummary}`);
+          const nextClaims = data.profile?.eventClaims?.[cur.selectedEventObj.id] || [];
+          win.postMessage(
+            {
+              type: 'STICKMAN_EVENT_REPLY',
+              reqId: msg.reqId,
+              payload: {
+                ok: true,
+                grantedSummary: data.grantedSummary,
+                profile: data.profile,
+                claims: nextClaims,
+              },
+            },
+            '*'
+          );
+        } catch {
+          win.postMessage(
+            { type: 'STICKMAN_EVENT_REPLY', reqId: msg.reqId, payload: { ok: false, error: '網路連線失敗' } },
+            '*'
+          );
+        }
+      } else if (msg.type === 'STICKMAN_OPEN_DRAW') {
+        sfx.playClick();
+        if (msg.payload?.drawId) setSelectedDrawId(msg.payload.drawId);
+        setSection('draws');
+      } else if (msg.type === 'STICKMAN_OPEN_STORE') {
+        sfx.playClick();
+        setSection('store');
+      } else if (msg.type === 'STICKMAN_TOAST' && msg.payload?.message) {
+        cur.onToast(String(msg.payload.message));
+      }
+    };
+
+    window.addEventListener('message', handleBridgeMessage);
+    return () => window.removeEventListener('message', handleBridgeMessage);
+  }, []);
+
+  useEffect(() => {
+    if (section === 'events' && selectedEventObj?.eventMode === 'custom_bundle') {
+      customIframeRef.current?.contentWindow?.postMessage(
+        {
+          type: 'STICKMAN_EVENT_PUSH',
+          payload: {
+            profile,
+            event: selectedEventObj,
+            claims: profile.eventClaims?.[selectedEventObj.id] || [],
+          },
+        },
+        '*'
+      );
+    }
+  }, [section, selectedEventObj, profile]);
 
   const [spinning, setSpinning] = useState(false);
   const [highlightSlot, setHighlightSlot] = useState<number | null>(null);
@@ -199,6 +332,42 @@ export default function DrawsStoreBpScreen({
     onToast('完成每日戰術報到！獲得 +400 金幣 與 +500 BP 經驗！');
   };
 
+  const formatEventReward = (r: EventRewardDef) => {
+    const parts: string[] = [];
+    if (r.gold && r.gold > 0) parts.push(`${r.gold.toLocaleString()} 金幣`);
+    if (r.star && r.star > 0) parts.push(`${r.star.toLocaleString()} 星幣`);
+    if (r.item) parts.push(r.item.name);
+    return parts.join(' ＋ ') || '專屬補給';
+  };
+
+  const handleClaimEventReward = async (
+    eventId: string,
+    claimType: 'signin' | 'mission' | 'milestone',
+    targetKey: string | number
+  ) => {
+    const lockKey = `${eventId}:${claimType}:${targetKey}`;
+    if (claimingEventKey) return;
+    sfx.playClick();
+    setClaimingEventKey(lockKey);
+    try {
+      const res = await fetch('/api/events/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ eventId, claimType, targetKey }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || '領取失敗');
+        return;
+      }
+      sfx.playRewardFanfare(claimType !== 'signin' || Number(targetKey) === 7);
+      onProfileUpdate(data.profile);
+      onToast(`領取成功：${data.grantedSummary}`);
+    } finally {
+      setClaimingEventKey('');
+    }
+  };
+
   const ownedIds = new Set(profile.inventory.map((i) => i.item_id));
 
   return (
@@ -248,7 +417,7 @@ export default function DrawsStoreBpScreen({
           <div className="lucky-draw-layout">
             <aside className="draw-pool-list">
               <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: 4 }}>
-                當期開放轉盤（後台可隨時切換 89 池回歸）
+                當期開放轉盤（共 {activeDraws.length} 池開放中，後台可隨時新增與回歸）
               </div>
               {activeDraws.map((d) => (
                 <button
@@ -362,7 +531,14 @@ export default function DrawsStoreBpScreen({
                                   {isObtained ? '已獲得' : `${prob}%`}
                                 </span>
                               </div>
-                              <div style={{ fontWeight: 800, fontSize: '0.9rem', marginTop: 10 }}>{item.name}</div>
+                              {item.image && (
+                                <img
+                                  src={item.image}
+                                  alt={item.name}
+                                  style={{ width: '100%', height: 54, objectFit: 'contain', marginTop: 6 }}
+                                />
+                              )}
+                              <div style={{ fontWeight: 800, fontSize: '0.9rem', marginTop: item.image ? 4 : 10 }}>{item.name}</div>
                               {isObtained && (
                                 <div style={{ fontSize: '0.76rem', color: '#6ee7b7', marginTop: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
                                   <Check size={14} /> 已入庫
@@ -706,32 +882,583 @@ export default function DrawsStoreBpScreen({
           </div>
         )}
 
-        {/* ================= 5. 戰術活動中心 ================= */}
-        {section === 'events' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18 }}>
-            <div style={{ padding: 22, background: 'var(--bg-panel-solid)', border: '1px solid var(--gold-primary)' }}>
-              <Gift size={28} color="var(--gold-primary)" style={{ marginBottom: 10 }} />
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 900, marginBottom: 6 }}>每日特戰簽到補給</h3>
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: 18 }}>
-                每日登入《{bootstrap.gameConfig.gameTitle}》簽到，立即領取 400 金幣與 500 通行證經驗值！
-              </p>
-              <button className="btn-tactical" onClick={handleDailyCheckin}>
-                領取今日簽到獎勵 (+400 金幣)
-              </button>
-            </div>
+        {/* ================= 5. 戰術活動中心 (聖誕回歸 12/20 - 12/30 + 每日簽到) ================= */}
+        {section === 'events' && (() => {
+          const selectedEvent: ReturnEventDef | undefined = activeEvents.find((e) => e.id === selectedEventId);
+          const claimedSet = new Set<string>((selectedEvent && profile.eventClaims?.[selectedEvent.id]) || []);
+          const earnedPoints = selectedEvent
+            ? selectedEvent.missions
+                .filter((m) => claimedSet.has(`mission_${m.id}`))
+                .reduce((acc, m) => acc + Number(m.points || 0), 0)
+            : 0;
+          const maxMilestonePts = selectedEvent?.milestones.length
+            ? Math.max(...selectedEvent.milestones.map((ms) => ms.requiredPoints))
+            : 100;
+          const linkedDraw = selectedEvent?.linkedDrawId
+            ? activeDraws.find((d) => d.id === selectedEvent.linkedDrawId)
+            : undefined;
+          const regularDays = selectedEvent ? selectedEvent.signInDays.filter((d) => d.day !== 7) : [];
+          const heroDay = selectedEvent ? selectedEvent.signInDays.find((d) => d.day === 7) : undefined;
+          const signedInCount = selectedEvent
+            ? selectedEvent.signInDays.filter((d) => claimedSet.has(`day_${d.day}`)).length
+            : 0;
 
-            <div style={{ padding: 22, background: 'var(--bg-panel-solid)', border: '1px solid var(--line-strong)' }}>
-              <Trophy size={28} color="var(--ice-cyan)" style={{ marginBottom: 10 }} />
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 900, marginBottom: 6 }}>賽季生涯作戰統計</h3>
-              <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-                <div>累積出戰場次：<strong style={{ color: '#fff' }}>{profile.matches} 場</strong></div>
-                <div>累積勝利場次：<strong style={{ color: 'var(--gold-bright)' }}>{profile.wins} 勝</strong></div>
-                <div>生涯總擊殺數：<strong style={{ color: '#fff' }}>{profile.kills} 人</strong></div>
-                <div>目前排位階級：<strong style={{ color: profile.rankTier.color }}>{profile.rankTier.name}</strong></div>
-              </div>
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', gap: 20, alignItems: 'start' }}>
+              {/* 左側活動分頁列表 */}
+              <aside style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: '0.78rem', color: '#94a3b8', letterSpacing: '0.06em', marginBottom: 2 }}>
+                  限時回歸 ＆ 官方活動 ({activeEvents.length + 1})
+                </div>
+                {activeEvents.map((ev) => {
+                  const isActive = selectedEventId === ev.id;
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      className={`draw-pool-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        sfx.playClick();
+                        setSelectedEventId(ev.id);
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            background: 'rgba(242, 201, 41, 0.16)',
+                            border: '1px solid rgba(242, 201, 41, 0.45)',
+                            color: '#f2c929',
+                          }}
+                        >
+                          {ev.tag}
+                        </span>
+                        <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontFamily: 'var(--font-tactical)' }}>
+                          {ev.startDate.slice(5).replace('-', '/')} - {ev.endDate.slice(5).replace('-', '/')}
+                        </span>
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: '0.94rem', color: '#fff' }}>{ev.title}</div>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  className={`draw-pool-item ${selectedEventId === 'daily_checkin' || !selectedEvent ? 'active' : ''}`}
+                  onClick={() => {
+                    sfx.playClick();
+                    setSelectedEventId('daily_checkin');
+                  }}
+                >
+                  <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#cbd5e1', marginBottom: 4 }}>常駐補給</div>
+                  <div style={{ fontWeight: 800, fontSize: '0.94rem', color: '#fff' }}>每日報到 ＆ 生涯戰績</div>
+                </button>
+              </aside>
+
+              {/* 右側主視覺活動內容 */}
+              {selectedEvent ? (
+                <section
+                  style={{
+                    background: 'rgba(13, 17, 23, 0.94)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {selectedEvent.eventMode === 'custom_bundle' ? (
+                    <div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          padding: '12px 18px',
+                          background: 'rgba(18, 23, 30, 0.96)',
+                          borderBottom: '1px solid rgba(242, 201, 41, 0.35)',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <span style={{ padding: '2px 9px', background: '#f2c929', color: '#0d1117', fontWeight: 900, fontSize: '0.74rem' }}>
+                            {selectedEvent.tag}
+                          </span>
+                          <strong style={{ fontSize: '1.12rem', color: '#fff' }}>{selectedEvent.title}</strong>
+                          <span style={{ fontSize: '0.78rem', color: '#fef08a', fontFamily: 'var(--font-tactical)' }}>
+                            <Calendar size={13} color="#f2c929" style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                            {selectedEvent.startDate.replace(/-/g, '/')} — {selectedEvent.endDate.replace(/-/g, '/')}
+                          </span>
+                        </div>
+                        {linkedDraw && (
+                          <button
+                            type="button"
+                            className="btn-tactical"
+                            style={{ padding: '6px 14px', fontSize: '0.8rem' }}
+                            onClick={() => {
+                              sfx.playClick();
+                              setSelectedDrawId(linkedDraw.id);
+                              setSection('draws');
+                            }}
+                          >
+                            前往聯動轉盤：{linkedDraw.featuredWeapon} ▸
+                          </button>
+                        )}
+                      </div>
+                      <iframe
+                        ref={customIframeRef}
+                        key={`${selectedEvent.id}_v${selectedEvent.bundleVersion || 1}`}
+                        src={`/event-bundles/${selectedEvent.id}/${selectedEvent.bundleEntry || 'index.html'}?v=${selectedEvent.bundleVersion || 1}`}
+                        sandbox="allow-scripts allow-forms allow-popups"
+                        title={selectedEvent.title}
+                        style={{
+                          width: '100%',
+                          minHeight: 540,
+                          height: 'calc(100vh - 220px)',
+                          border: 'none',
+                          display: 'block',
+                          background: '#0b1016',
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      {/* 活動主視覺 Key-Art 橫幅 */}
+                      <div style={{ position: 'relative', height: 172, borderBottom: '1px solid rgba(242, 201, 41, 0.35)' }}>
+                    <img
+                      src={selectedEvent.bannerImage}
+                      alt={selectedEvent.title}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background:
+                          'linear-gradient(90deg, rgba(8, 11, 16, 0.92) 0%, rgba(8, 11, 16, 0.65) 55%, rgba(8, 11, 16, 0.25) 100%)',
+                        padding: '15px 22px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <span
+                          style={{
+                            padding: '3px 10px',
+                            background: '#f2c929',
+                            color: '#0d1117',
+                            fontWeight: 900,
+                            fontSize: '0.75rem',
+                          }}
+                        >
+                          {selectedEvent.tag}
+                        </span>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '3px 10px',
+                            background: 'rgba(13, 17, 23, 0.8)',
+                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            fontSize: '0.78rem',
+                            color: '#fef08a',
+                            fontFamily: 'var(--font-tactical)',
+                          }}
+                        >
+                          <Calendar size={13} color="#f2c929" />
+                          活動期間：{selectedEvent.startDate.replace(/-/g, '/')} — {selectedEvent.endDate.replace(/-/g, '/')}
+                        </span>
+                        {selectedEvent.allowEarlyClaim && (
+                          <span
+                            style={{
+                              padding: '3px 9px',
+                              background: 'rgba(16, 185, 129, 0.2)',
+                              border: '1px solid rgba(16, 185, 129, 0.5)',
+                              color: '#6ee7b7',
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            已搶先開放領取
+                          </span>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+                        <div style={{ maxWidth: 640 }}>
+                          <h2 style={{ fontSize: '1.5rem', fontWeight: 900, color: '#fff', letterSpacing: '0.04em' }}>
+                            {selectedEvent.title}
+                          </h2>
+                          <p style={{ fontSize: '0.84rem', color: '#cbd5e1', marginTop: 3, lineHeight: 1.45 }}>
+                            {selectedEvent.subtitle}
+                          </p>
+                        </div>
+
+                        {linkedDraw && (
+                          <button
+                            type="button"
+                            className="btn-tactical"
+                            style={{ padding: '8px 16px', fontSize: '0.84rem' }}
+                            onClick={() => {
+                              sfx.playClick();
+                              setSelectedDrawId(linkedDraw.id);
+                              setSection('draws');
+                            }}
+                          >
+                            前往專屬轉盤：{linkedDraw.featuredWeapon} ▸
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 子分頁切換列 */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 20px',
+                      background: 'rgba(18, 23, 30, 0.92)',
+                      borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: 10 }}>
+                      <button
+                        type="button"
+                        className={eventSubTab === 'signin' ? 'btn-tactical' : 'btn-ghost'}
+                        style={{ padding: '6px 15px', fontSize: '0.84rem' }}
+                        onClick={() => {
+                          sfx.playClick();
+                          setEventSubTab('signin');
+                        }}
+                      >
+                        <Gift size={15} /> 回歸七日簽到 ({signedInCount}/{selectedEvent.signInDays.length})
+                      </button>
+                      <button
+                        type="button"
+                        className={eventSubTab === 'missions' ? 'btn-tactical' : 'btn-ghost'}
+                        style={{ padding: '6px 15px', fontSize: '0.84rem' }}
+                        onClick={() => {
+                          sfx.playClick();
+                          setEventSubTab('missions');
+                        }}
+                      >
+                        <Trophy size={15} /> 回歸任務 ＆ 里程碑 ({earnedPoints}/{maxMilestonePts} PT)
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: '#cbd5e1' }}>
+                      目前回歸積分：<strong style={{ color: '#f2c929', fontFamily: 'var(--font-tactical)' }}>{earnedPoints} PT</strong>
+                    </div>
+                  </div>
+
+                  {/* 分頁內容：七日簽到 vs 任務里程碑 */}
+                  <div style={{ padding: 16 }}>
+                    {eventSubTab === 'signin' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+                          {regularDays.map((d) => {
+                            const isClaimed = claimedSet.has(`day_${d.day}`);
+                            const prevClaimed = selectedEvent.signInDays
+                              .filter((p) => p.day < d.day)
+                              .every((p) => claimedSet.has(`day_${p.day}`));
+                            const canClaim = !isClaimed && prevClaimed;
+                            const lockKey = `${selectedEvent.id}:signin:${d.day}`;
+
+                            return (
+                              <div
+                                key={d.day}
+                                style={{
+                                  padding: '11px 14px',
+                                  background: isClaimed ? 'rgba(16, 21, 28, 0.7)' : 'rgba(22, 28, 36, 0.92)',
+                                  border: canClaim
+                                    ? '1px solid #f2c929'
+                                    : isClaimed
+                                    ? '1px solid rgba(110, 231, 183, 0.25)'
+                                    : '1px solid rgba(255, 255, 255, 0.12)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  justifyContent: 'space-between',
+                                  gap: 7,
+                                  opacity: isClaimed ? 0.76 : 1,
+                                }}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <span style={{ fontFamily: 'var(--font-tactical)', fontWeight: 800, color: '#f2c929', fontSize: '0.8rem' }}>
+                                    DAY 0{d.day}
+                                  </span>
+                                  {isClaimed && (
+                                    <span style={{ fontSize: '0.72rem', color: '#6ee7b7', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                      <Check size={13} /> 已領取
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div>
+                                  <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>{d.label}</div>
+                                  <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#fff', marginTop: 2 }}>
+                                    {formatEventReward(d.reward)}
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  className={canClaim ? 'btn-tactical' : 'btn-ghost'}
+                                  disabled={!canClaim || Boolean(claimingEventKey)}
+                                  style={{ width: '100%', padding: '6px 10px', fontSize: '0.78rem' }}
+                                  onClick={() => handleClaimEventReward(selectedEvent.id, 'signin', d.day)}
+                                >
+                                  {claimingEventKey === lockKey
+                                    ? '領取中...'
+                                    : isClaimed
+                                    ? '已完成領取'
+                                    : canClaim
+                                    ? '領取本日獎勵'
+                                    : `需先完成第 ${d.day - 1} 天`}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {heroDay && (() => {
+                          const isClaimed = claimedSet.has(`day_${heroDay.day}`);
+                          const prevClaimed = selectedEvent.signInDays
+                            .filter((p) => p.day < heroDay.day)
+                            .every((p) => claimedSet.has(`day_${p.day}`));
+                          const canClaim = !isClaimed && prevClaimed;
+                          const lockKey = `${selectedEvent.id}:signin:${heroDay.day}`;
+
+                          return (
+                            <div
+                              style={{
+                                padding: '18px 22px',
+                                background: 'linear-gradient(90deg, rgba(38, 32, 16, 0.92) 0%, rgba(20, 25, 32, 0.95) 100%)',
+                                border: '1px solid #f2c929',
+                                borderLeft: '4px solid #f2c929',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 16,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <span style={{ fontFamily: 'var(--font-tactical)', fontWeight: 900, color: '#f2c929', fontSize: '0.88rem' }}>
+                                    DAY 07 最終傳奇回歸大獎
+                                  </span>
+                                  {heroDay.reward.item && (
+                                    <span className={`rarity-badge rarity-${heroDay.reward.item.rarity}`}>
+                                      {heroDay.reward.item.rarity.toUpperCase()}
+                                    </span>
+                                  )}
+                                </div>
+                                <div style={{ fontSize: '1.24rem', fontWeight: 900, color: '#fff', marginTop: 4 }}>
+                                  {formatEventReward(heroDay.reward)}
+                                </div>
+                                <div style={{ fontSize: '0.8rem', color: '#cbd5e1', marginTop: 2 }}>
+                                  {heroDay.label}｜領取後自動存入倉庫與武器庫展示
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                className={canClaim ? 'btn-tactical' : 'btn-ghost'}
+                                disabled={!canClaim || Boolean(claimingEventKey)}
+                                style={{ minWidth: 168 }}
+                                onClick={() => handleClaimEventReward(selectedEvent.id, 'signin', heroDay.day)}
+                              >
+                                {claimingEventKey === lockKey
+                                  ? '發放中...'
+                                  : isClaimed
+                                  ? '✓ 已領取終極大獎'
+                                  : canClaim
+                                  ? '領取第 7 天傳奇大獎'
+                                  : '需先完成前 6 天簽到'}
+                              </button>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
+
+                    {eventSubTab === 'missions' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                        {/* 里程碑積分條與節點 */}
+                        <div style={{ padding: 18, background: 'rgba(18, 24, 31, 0.94)', border: '1px solid rgba(255, 255, 255, 0.14)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                            <strong style={{ color: '#f2c929', fontSize: '0.96rem' }}>回歸累積積分里程碑</strong>
+                            <span style={{ fontFamily: 'var(--font-tactical)', fontWeight: 800, color: '#fff' }}>
+                              {earnedPoints} / {maxMilestonePts} PT
+                            </span>
+                          </div>
+                          <div style={{ height: 8, background: 'rgba(255, 255, 255, 0.1)', marginBottom: 14, overflow: 'hidden' }}>
+                            <div
+                              style={{
+                                height: '100%',
+                                width: `${Math.min(100, (earnedPoints / Math.max(1, maxMilestonePts)) * 100)}%`,
+                                background: '#f2c929',
+                                transition: 'width 0.3s ease',
+                              }}
+                            />
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                            {selectedEvent.milestones.map((ms) => {
+                              const isClaimed = claimedSet.has(`milestone_${ms.id}`);
+                              const reached = earnedPoints >= ms.requiredPoints;
+                              const canClaim = reached && !isClaimed;
+                              const lockKey = `${selectedEvent.id}:milestone:${ms.id}`;
+
+                              return (
+                                <div
+                                  key={ms.id}
+                                  style={{
+                                    padding: 12,
+                                    background: 'rgba(12, 16, 22, 0.9)',
+                                    border: canClaim
+                                      ? '1px solid #f2c929'
+                                      : isClaimed
+                                      ? '1px solid rgba(110, 231, 183, 0.3)'
+                                      : '1px solid rgba(255, 255, 255, 0.12)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    justifyContent: 'space-between',
+                                    gap: 8,
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem' }}>
+                                    <span style={{ color: '#f2c929', fontWeight: 800, fontFamily: 'var(--font-tactical)' }}>
+                                      {ms.requiredPoints} PT
+                                    </span>
+                                    <span style={{ color: isClaimed ? '#6ee7b7' : '#94a3b8' }}>
+                                      {isClaimed ? '已領取 ✓' : reached ? '可領取' : '未達成'}
+                                    </span>
+                                  </div>
+                                  <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#fff' }}>{ms.label}</div>
+                                  <div style={{ fontSize: '0.78rem', color: '#fde68a' }}>{formatEventReward(ms.reward)}</div>
+                                  <button
+                                    type="button"
+                                    className={canClaim ? 'btn-tactical' : 'btn-ghost'}
+                                    disabled={!canClaim || Boolean(claimingEventKey)}
+                                    style={{ width: '100%', padding: '6px 10px', fontSize: '0.78rem' }}
+                                    onClick={() => handleClaimEventReward(selectedEvent.id, 'milestone', ms.id)}
+                                  >
+                                    {claimingEventKey === lockKey
+                                      ? '領取中...'
+                                      : isClaimed
+                                      ? '已領取'
+                                      : canClaim
+                                      ? '領取里程碑'
+                                      : `差 ${Math.max(0, ms.requiredPoints - earnedPoints)} PT`}
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* 回歸任務清單 */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          {selectedEvent.missions.map((m) => {
+                            const isClaimed = claimedSet.has(`mission_${m.id}`);
+                            const cur =
+                              m.type === 'login'
+                                ? 1
+                                : m.type === 'loadout'
+                                ? profile.loadouts.some((l) => Boolean(l.primaryWeapon))
+                                  ? 1
+                                  : 0
+                                : m.type === 'matches'
+                                ? profile.matches
+                                : profile.wins;
+                            const done = cur >= m.target;
+                            const canClaim = done && !isClaimed;
+                            const lockKey = `${selectedEvent.id}:mission:${m.id}`;
+
+                            return (
+                              <div
+                                key={m.id}
+                                style={{
+                                  padding: '13px 16px',
+                                  background: 'rgba(18, 24, 31, 0.92)',
+                                  border: canClaim ? '1px solid #f2c929' : '1px solid rgba(255, 255, 255, 0.12)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 14,
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <div style={{ flex: 1, minWidth: 220 }}>
+                                  <div style={{ fontWeight: 800, fontSize: '0.94rem', color: '#fff' }}>{m.title}</div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6, fontSize: '0.78rem', color: '#cbd5e1' }}>
+                                    <span style={{ color: '#f2c929', fontWeight: 800 }}>＋{m.points} 回歸積分</span>
+                                    <span>獎勵：{formatEventReward(m.reward)}</span>
+                                    <span style={{ fontFamily: 'var(--font-tactical)', color: done ? '#6ee7b7' : '#94a3b8' }}>
+                                      進度 {Math.min(cur, m.target)}/{m.target}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  className={canClaim ? 'btn-tactical' : 'btn-ghost'}
+                                  disabled={!canClaim || Boolean(claimingEventKey)}
+                                  style={{ minWidth: 132, padding: '8px 14px', fontSize: '0.84rem' }}
+                                  onClick={() => handleClaimEventReward(selectedEvent.id, 'mission', m.id)}
+                                >
+                                  {claimingEventKey === lockKey
+                                    ? '領取中...'
+                                    : isClaimed
+                                    ? '✓ 已領取'
+                                    : canClaim
+                                    ? '領取任務獎勵'
+                                    : '前往對戰完成'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                    </>
+                  )}
+                </section>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
+                  <div style={{ padding: 22, background: 'var(--bg-panel-solid)', border: '1px solid #f2c929' }}>
+                    <Gift size={28} color="#f2c929" style={{ marginBottom: 10 }} />
+                    <h3 style={{ fontSize: '1.2rem', fontWeight: 900, marginBottom: 6 }}>每日特戰簽到補給</h3>
+                    <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: 18 }}>
+                      每日登入《{bootstrap.gameConfig.gameTitle}》簽到，立即領取 400 金幣與 500 通行證經驗值！
+                    </p>
+                    <button className="btn-tactical" onClick={handleDailyCheckin}>
+                      領取今日簽到獎勵 (+400 金幣)
+                    </button>
+                  </div>
+
+                  <div style={{ padding: 22, background: 'var(--bg-panel-solid)', border: '1px solid var(--line-strong)' }}>
+                    <Trophy size={28} color="var(--ice-cyan)" style={{ marginBottom: 10 }} />
+                    <h3 style={{ fontSize: '1.2rem', fontWeight: 900, marginBottom: 6 }}>賽季生涯作戰統計</h3>
+                    <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                      <div>累積出戰場次：<strong style={{ color: '#fff' }}>{profile.matches} 場</strong></div>
+                      <div>累積勝利場次：<strong style={{ color: '#f2c929' }}>{profile.wins} 勝</strong></div>
+                      <div>生涯總擊殺數：<strong style={{ color: '#fff' }}>{profile.kills} 人</strong></div>
+                      <div>目前排位階級：<strong style={{ color: profile.rankTier.color }}>{profile.rankTier.name}</strong></div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* 轉盤抽中大獎彈窗 */}

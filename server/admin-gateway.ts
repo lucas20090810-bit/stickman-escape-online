@@ -14,7 +14,7 @@ if (!OPS_KEY) {
 }
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '25mb' }));
 
 let lastPreWakeAt = 0;
 function triggerPreWake() {
@@ -57,8 +57,10 @@ app.all('/api/admin/{*rest}', async (req, res) => {
         return;
       }
 
-      const text = await upstream.text();
-      res.status(upstream.status).type(contentType || 'application/json').send(text);
+      const disp = upstream.headers.get('content-disposition');
+      if (disp) res.setHeader('Content-Disposition', disp);
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.status(upstream.status).type(contentType || 'application/json').send(buf);
       return;
     } catch {
       if (attempt === 0) {
@@ -70,6 +72,25 @@ app.all('/api/admin/{*rest}', async (req, res) => {
     }
   }
 });
+
+async function proxyUpstreamAsset(req: express.Request, res: express.Response) {
+  try {
+    const upstream = await fetch(`${UPSTREAM}${req.originalUrl}`, {
+      signal: AbortSignal.timeout(25_000),
+    });
+    const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
+    const cc = upstream.headers.get('cache-control');
+    if (cc) res.setHeader('Cache-Control', cc);
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.status(upstream.status).type(contentType).send(buf);
+  } catch {
+    res.status(502).send('Asset upstream unavailable');
+  }
+}
+
+app.get('/api/media/{*rest}', proxyUpstreamAsset);
+app.get('/event-bundles/{*rest}', proxyUpstreamAsset);
+app.get('/event-bridge.js', proxyUpstreamAsset);
 
 app.get('/healthz', (_req, res) => {
   res.json({ ok: true });

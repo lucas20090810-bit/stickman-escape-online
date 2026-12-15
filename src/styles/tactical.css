@@ -210,7 +210,7 @@ input, textarea, select, button {
   z-index: 0;
 }
 
-/* 頂部狀態列 */
+/* 頂部狀態列：貼齊 CODM 半透明暗色漸層眉欄 */
 .lobby-topbar {
   position: relative;
   z-index: 20;
@@ -218,45 +218,42 @@ input, textarea, select, button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 20px;
-  background: linear-gradient(180deg, hsla(215, 28%, 7%, 0.94) 0%, hsla(215, 26%, 9%, 0.65) 100%);
-  border-bottom: 1px solid var(--line-subtle);
-  backdrop-filter: blur(8px);
+  padding: 10px 20px 14px;
+  background: linear-gradient(180deg, rgba(7, 10, 15, 0.88) 0%, rgba(7, 10, 15, 0.36) 72%, transparent 100%);
 }
 
 .topbar-left, .topbar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .player-id-card {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 6px 16px 6px 8px;
-  background: linear-gradient(90deg, hsla(215, 24%, 15%, 0.95), hsla(215, 22%, 11%, 0.85));
-  border: 1px solid var(--line-strong);
-  clip-path: var(--chamfer-sm);
+  gap: 9px;
+  padding: 4px 14px 4px 5px;
+  background: rgba(14, 18, 24, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 3px solid #f2c929;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 .player-id-card:hover {
-  background: hsla(215, 22%, 20%, 0.95);
+  background: rgba(24, 30, 40, 0.9);
+  border-color: rgba(242, 201, 41, 0.55);
 }
 
 .player-avatar-box {
-  width: 40px;
-  height: 40px;
-  background: linear-gradient(135deg, hsl(215, 25%, 22%), hsl(215, 30%, 12%));
-  border: 1px solid var(--gold-primary);
+  width: 36px;
+  height: 36px;
+  background: #141a22;
+  border: 1px solid rgba(242, 201, 41, 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-tactical);
-  font-weight: 700;
-  color: var(--gold-bright);
   overflow: hidden;
+  flex-shrink: 0;
 }
 .player-avatar-box img {
   width: 100%;
@@ -265,161 +262,353 @@ input, textarea, select, button {
   object-position: top;
 }
 
+.codm-level-bar {
+  width: 96px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  margin-top: 3px;
+  overflow: hidden;
+}
+.codm-level-fill {
+  height: 100%;
+  background: #f2c929;
+}
+
 .update-pill-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 16px;
-  background: linear-gradient(90deg, hsla(76, 85%, 45%, 0.22), hsla(45, 92%, 50%, 0.22));
-  border: 1px solid hsla(72, 85%, 52%, 0.55);
-  color: hsl(68, 95%, 70%);
-  font-weight: 800;
-  font-size: 0.86rem;
-  clip-path: var(--chamfer-sm);
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  background: rgba(16, 21, 28, 0.78);
+  border: 1px solid rgba(242, 201, 41, 0.45);
+  color: #f4d35e;
+  font-weight: 700;
+  font-size: 0.8rem;
   cursor: pointer;
-  transition: transform 0.15s ease, filter 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 .update-pill-btn:hover {
-  filter: brightness(1.18);
-  transform: translateY(-1px);
+  background: rgba(242, 201, 41, 0.16);
+  color: #fff;
+}
+
+.codm-currency-group {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  background: rgba(12, 16, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .currency-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 13px;
-  background: hsla(215, 28%, 8%, 0.88);
-  border: 1px solid var(--line-strong);
-  clip-path: var(--chamfer-sm);
+  gap: 6px;
+  padding: 0 11px;
+  height: 100%;
   font-family: var(--font-tactical);
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 700;
+  color: #f8fafc;
+}
+.currency-chip + .currency-chip {
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.codm-coin-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.codm-coin-badge.gold {
+  background: linear-gradient(135deg, #f7d854, #c98a18);
+  color: #161208;
+  border: 1px solid #fff3b0;
+}
+.codm-coin-badge.star {
+  background: linear-gradient(135deg, #facc15, #ea8c00);
+  color: #161208;
+  border: 1px solid #fef08a;
+}
+
+.codm-plus-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f2c929;
+  color: #0e1217;
+  font-weight: 900;
+  font-size: 1.15rem;
+  line-height: 1;
+  border: none;
+  cursor: pointer;
+  transition: filter 0.14s ease;
+}
+.codm-plus-btn:hover {
+  filter: brightness(1.1);
+}
+
+.codm-top-icon-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
 }
 
 .icon-sq-btn {
   position: relative;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: hsla(215, 22%, 15%, 0.9);
-  border: 1px solid var(--line-strong);
-  color: var(--text-primary);
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background: rgba(14, 18, 24, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(242, 245, 250, 0.9);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 .icon-sq-btn:hover:not(.disabled) {
-  background: hsla(215, 20%, 24%, 0.95);
-  color: var(--gold-bright);
+  background: rgba(255, 255, 255, 0.12);
+  color: #f2c929;
 }
 .icon-sq-btn.disabled {
-  opacity: 0.35;
+  opacity: 0.34;
   cursor: not-allowed;
 }
 .red-dot {
   position: absolute;
   top: 4px;
   right: 4px;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: hsl(6, 90%, 56%);
+  background: #ef4444;
 }
 
-/* 大廳中段三欄佈局 */
+/* 大廳中段三欄佈局：寬敞置中展示 3D 黃昏哨站與特戰兵 */
 .lobby-stage {
   position: relative;
   z-index: 10;
   flex: 1;
   display: grid;
-  grid-template-columns: 270px 1fr 270px;
+  grid-template-columns: 222px 1fr 246px;
   align-items: center;
-  padding: 12px 22px;
+  padding: 2px 20px 6px;
   min-height: 0;
   pointer-events: none;
 }
 
 .lobby-left-rail {
   z-index: 15;
+  width: 214px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  align-self: stretch;
-  justify-content: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding-top: 2px;
   pointer-events: auto;
 }
 
-/* 左上神化主打推薦卡 */
+.codm-mute-mini {
+  width: 28px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 16, 22, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(235, 240, 248, 0.85);
+  cursor: pointer;
+}
+.codm-mute-mini:hover {
+  color: #f2c929;
+}
+
+/* 左欄 1：主打轉盤實圖橫幅 */
 .featured-mythic-card {
   position: relative;
-  padding: 13px 14px;
-  background:
-    linear-gradient(135deg, hsla(200, 75%, 16%, 0.92) 0%, hsla(215, 30%, 10%, 0.95) 100%);
-  border: 1px solid hsla(196, 85%, 58%, 0.45);
-  clip-path: var(--chamfer-md);
+  height: 82px;
+  background: #0e1319;
+  border: 1px solid rgba(255, 255, 255, 0.22);
   cursor: pointer;
   overflow: hidden;
-  transition: transform 0.18s ease, filter 0.18s ease;
+  transition: border-color 0.16s ease, transform 0.16s ease;
 }
 .featured-mythic-card:hover {
-  transform: translateX(4px);
-  filter: brightness(1.1);
+  border-color: #f2c929;
+  transform: translateX(2px);
 }
 .featured-mythic-card .card-thumb {
   width: 100%;
-  height: 76px;
+  height: 100%;
   object-fit: cover;
-  margin-top: 8px;
-  border: 1px solid hsla(196, 85%, 65%, 0.25);
+  display: block;
+}
+.featured-mythic-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 32%, rgba(7, 10, 14, 0.92) 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 6px 9px;
 }
 
-/* 左中 BP 冰封聖地卡片 */
+/* 左欄 2：CODM 通行證卡片 + 右側旋轉菱形階級 */
 .bp-lobby-card {
-  padding: 13px 14px;
-  background: linear-gradient(135deg, hsla(43, 82%, 20%, 0.9) 0%, hsla(215, 28%, 11%, 0.95) 100%);
-  border: 1px solid hsla(43, 93%, 54%, 0.48);
-  clip-path: var(--chamfer-md);
+  position: relative;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px 6px 72px;
+  background: linear-gradient(90deg, rgba(24, 29, 36, 0.94) 0%, rgba(15, 19, 25, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   cursor: pointer;
-  transition: transform 0.18s ease, filter 0.18s ease;
+  overflow: hidden;
+  transition: border-color 0.16s ease, transform 0.16s ease;
 }
 .bp-lobby-card:hover {
-  transform: translateX(4px);
-  filter: brightness(1.1);
+  border-color: #f2c929;
+  transform: translateX(2px);
+}
+.bp-portrait-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 66px;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  opacity: 0.92;
+  mask-image: linear-gradient(90deg, #000 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 62%, transparent 100%);
+}
+.codm-bp-diamond {
+  width: 38px;
+  height: 38px;
+  background: linear-gradient(145deg, rgba(42, 48, 56, 0.95), rgba(18, 22, 28, 0.98));
+  border: 1.5px solid rgba(226, 232, 240, 0.65);
+  transform: rotate(45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+.codm-bp-diamond-inner {
+  transform: rotate(-45deg);
+  text-align: center;
+  line-height: 1.05;
 }
 .bp-progress-track {
-  width: 100%;
-  height: 7px;
-  background: hsla(215, 30%, 8%, 0.9);
-  margin-top: 8px;
-  overflow: hidden;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
 }
 .bp-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--gold-primary), var(--gold-bright));
+  background: #f2c929;
   transition: width 0.3s ease;
+}
+
+/* 左欄 3：回歸活動 | 商店 雙欄亮金底光條 (還原 CODM 截圖標誌設計) */
+.codm-split-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 50px;
+  background: rgba(14, 18, 24, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.codm-split-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.codm-split-item + .codm-split-item {
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+.codm-split-item.gold-glow {
+  color: #fef08a;
+  border-bottom: 2px solid #f2c929;
+  background: linear-gradient(180deg, transparent 22%, rgba(242, 201, 41, 0.24) 100%);
+}
+.codm-split-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+/* 左欄 4：聖誕回歸活動橫幅圖卡 */
+.codm-event-banner {
+  position: relative;
+  height: 68px;
+  border: 1px solid rgba(242, 201, 41, 0.42);
+  background: #0f141a;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.codm-event-banner:hover {
+  border-color: #f2c929;
+  transform: translateX(2px);
+}
+.codm-event-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.codm-event-banner-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 14, 19, 0.12) 0%, rgba(8, 11, 16, 0.9) 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 5px 8px;
 }
 
 .left-quick-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 11px 15px;
-  background: linear-gradient(90deg, hsla(215, 25%, 14%, 0.93), hsla(215, 24%, 10%, 0.85));
-  border: 1px solid var(--line-strong);
-  clip-path: var(--chamfer-sm);
+  padding: 7px 11px;
+  background: rgba(14, 18, 24, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text-primary);
   cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease;
+  font-size: 0.82rem;
+  transition: transform 0.15s ease, border-color 0.15s ease;
 }
 .left-quick-btn:hover {
-  transform: translateX(4px);
-  background: hsla(215, 22%, 20%, 0.95);
+  transform: translateX(2px);
+  border-color: #f2c929;
 }
 
-/* 大廳正中央：寫實軍事特戰兵展示舞台 (透明穿透讓中間可直接拖曳旋轉 3D 人物與機庫) */
+/* 大廳正中央：完全留空展示寫實黃昏哨站與動態特戰兵，僅底部極簡標記 */
 .operator-showcase {
   position: relative;
   height: 100%;
@@ -430,151 +619,171 @@ input, textarea, select, button {
   pointer-events: none;
 }
 
-.scene-camera-bar {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  padding: 5px 10px;
-  background: hsla(215, 28%, 8%, 0.78);
-  border: 1px solid hsla(196, 85%, 56%, 0.32);
-  backdrop-filter: blur(8px);
-  clip-path: var(--chamfer-sm);
-}
-
-.camera-pill-btn {
-  padding: 4px 10px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--text-secondary);
-  background: hsla(215, 22%, 16%, 0.7);
-  border: 1px solid var(--line-subtle);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.camera-pill-btn:hover {
-  color: #fff;
-  border-color: var(--ice-cyan);
-}
-.camera-pill-btn.active {
-  background: hsla(196, 86%, 46%, 0.25);
-  border-color: var(--ice-cyan);
-  color: #e0f2fe;
-}
-
-.drag-hint-badge {
-  font-size: 0.7rem;
-  color: var(--gold-bright);
-  padding: 2px 6px;
-  opacity: 0.9;
-}
-
 .equipped-hud-tag {
   pointer-events: auto;
-  margin-bottom: 10px;
-  padding: 8px 20px;
-  background: linear-gradient(90deg, transparent, hsla(215, 28%, 8%, 0.9) 18%, hsla(215, 28%, 8%, 0.9) 82%, transparent);
-  border-bottom: 1px solid hsla(43, 93%, 52%, 0.45);
+  margin-bottom: 4px;
+  padding: 5px 18px;
+  background: linear-gradient(90deg, transparent, rgba(10, 14, 19, 0.72) 22%, rgba(10, 14, 19, 0.72) 78%, transparent);
+  border-bottom: 1px solid rgba(242, 201, 41, 0.38);
   text-align: center;
   cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.equipped-hud-tag:hover {
+  border-bottom-color: #f2c929;
 }
 
-/* 右側四大遊戲模式戰術入口 */
+/* 右側列：CODM 無重框漂浮模式選單 + 右側六角徽章 */
 .lobby-right-modes {
   z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  align-items: flex-end;
   align-self: center;
+  padding: 8px 0 8px 26px;
+  background: radial-gradient(ellipse at 100% 50%, rgba(8, 12, 18, 0.56) 0%, transparent 78%);
   pointer-events: auto;
 }
 
 .mode-entry-plate {
+  width: 232px;
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 15px 18px;
-  background: linear-gradient(270deg, hsla(215, 24%, 15%, 0.95) 0%, hsla(215, 26%, 10%, 0.88) 100%);
-  border: 1px solid var(--line-strong);
-  clip-path: var(--chamfer-md);
+  justify-content: flex-end;
+  gap: 13px;
+  padding: 13px 4px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
   cursor: pointer;
-  transition: transform 0.16s ease, background 0.16s ease;
+  transition: transform 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.mode-entry-plate:last-child {
+  border-bottom: none;
 }
 .mode-entry-plate:hover {
-  transform: translateX(-5px);
-  background: linear-gradient(270deg, hsla(215, 22%, 22%, 0.98) 0%, hsla(215, 24%, 13%, 0.94) 100%);
+  transform: translateX(-4px);
+  color: #f2c929;
+  border-bottom-color: rgba(242, 201, 41, 0.45);
 }
-.mode-plate-tag {
-  width: 44px;
+
+.mode-plate-hex {
+  width: 40px;
   height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 900;
-  font-size: 0.95rem;
-  color: #0b0e13;
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  clip-path: polygon(50% 0%, 96% 24%, 96% 76%, 50% 100%, 4% 76%, 4% 24%);
+  background: rgba(24, 30, 38, 0.85);
+  color: #f8fafc;
+  font-family: var(--font-tactical);
+  font-weight: 800;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
 }
-.tag-mp { background: linear-gradient(135deg, hsl(45, 96%, 56%), hsl(38, 92%, 46%)); }
-.tag-br { background: linear-gradient(135deg, hsl(26, 92%, 56%), hsl(16, 86%, 46%)); color: #fff; }
-.tag-pve { background: linear-gradient(135deg, hsl(152, 72%, 46%), hsl(160, 76%, 34%)); color: #fff; }
-.tag-story { background: linear-gradient(135deg, hsl(350, 82%, 56%), hsl(342, 78%, 42%)); color: #fff; }
+.hex-rank { background: linear-gradient(155deg, rgba(160, 125, 45, 0.42), rgba(22, 26, 33, 0.92)); color: #fde68a; }
+.hex-mp { background: linear-gradient(155deg, rgba(242, 201, 41, 0.34), rgba(20, 25, 32, 0.92)); color: #fef08a; }
+.hex-br { background: linear-gradient(155deg, rgba(234, 88, 12, 0.32), rgba(20, 25, 32, 0.92)); color: #fed7aa; }
+.hex-pve { background: linear-gradient(155deg, rgba(16, 185, 129, 0.28), rgba(20, 25, 32, 0.92)); color: #a7f3d0; }
+.hex-story { background: linear-gradient(155deg, rgba(225, 29, 72, 0.32), rgba(20, 25, 32, 0.92)); color: #fecdd3; }
 
-/* 底部導覽列 + 左下角丞丞GAME發行標章 */
+/* 底部列：左側透明聊天 + 戰隊；右側炭灰背包與角色按鈕 */
 .lobby-bottombar {
   position: relative;
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 24px 14px;
-  background: linear-gradient(0deg, hsla(215, 28%, 6%, 0.96) 0%, hsla(215, 26%, 8%, 0.55) 100%);
-  border-top: 1px solid var(--line-subtle);
+  gap: 12px;
+  padding: 6px 20px 12px;
+  background: linear-gradient(0deg, rgba(7, 10, 15, 0.9) 0%, rgba(7, 10, 15, 0.38) 72%, transparent 100%);
+}
+
+.bottom-left-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.codm-chat-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  min-width: 240px;
+  max-width: 310px;
+  padding: 0 12px;
+  background: rgba(14, 18, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+.codm-chat-strip:hover {
+  border-color: rgba(242, 201, 41, 0.55);
+}
+
+.codm-dock-mini {
+  height: 36px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(14, 18, 24, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+.codm-dock-mini:hover {
+  border-color: #f2c929;
+  color: #f2c929;
 }
 
 .publisher-mark {
   font-family: var(--font-tactical);
-  font-size: 0.82rem;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-}
-.publisher-mark strong {
-  color: var(--text-secondary);
-  font-size: 0.92rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: rgba(203, 213, 225, 0.56);
+  margin-left: 6px;
+  white-space: nowrap;
 }
 
-.bottom-nav-dock {
+.bottom-right-dock {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .dock-tab-btn {
-  min-width: 112px;
-  padding: 11px 18px;
-  background: linear-gradient(180deg, hsl(45, 92%, 54%) 0%, hsl(39, 88%, 44%) 100%);
-  color: #0b0e13;
-  font-weight: 900;
-  font-size: 0.96rem;
-  letter-spacing: 0.06em;
-  border: none;
-  clip-path: var(--chamfer-sm);
+  min-width: 118px;
+  height: 40px;
+  padding: 0 16px;
+  background: linear-gradient(180deg, rgba(44, 52, 62, 0.92) 0%, rgba(22, 27, 34, 0.96) 100%);
+  color: #f8fafc;
+  font-weight: 800;
+  font-size: 0.88rem;
+  letter-spacing: 0.05em;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom: 2px solid #f2c929;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   cursor: pointer;
-  transition: transform 0.14s ease, filter 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
 }
 .dock-tab-btn:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.1);
+  background: linear-gradient(180deg, rgba(58, 68, 82, 0.95) 0%, rgba(30, 37, 46, 0.98) 100%);
+  border-color: #f2c929;
+  color: #fef08a;
+  transform: translateY(-1px);
 }
 
 /* 全螢幕子頁面覆蓋層 (武器庫 / 轉盤 / 商店 / 四大模式準備室) */
@@ -698,8 +907,14 @@ input, textarea, select, button {
 /* 響應式平板與手機橫向適配 */
 @media (max-width: 1024px) {
   .lobby-stage {
-    grid-template-columns: 220px 1fr 220px;
-    padding: 8px 14px;
+    grid-template-columns: 200px 1fr 205px;
+    padding: 6px 12px;
+  }
+  .lobby-left-rail {
+    width: 196px;
+  }
+  .mode-entry-plate {
+    width: 195px;
   }
   .lucky-draw-layout {
     grid-template-columns: 1fr;
@@ -715,20 +930,31 @@ input, textarea, select, button {
     overflow-y: auto;
     gap: 14px;
   }
+  .lobby-left-rail {
+    width: 100%;
+  }
   .operator-showcase {
-    min-height: 260px;
+    min-height: 220px;
+  }
+  .lobby-right-modes {
+    align-items: stretch;
+    padding: 8px;
+  }
+  .mode-entry-plate {
+    width: 100%;
   }
   .lobby-bottombar {
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
-  .bottom-nav-dock {
+  .bottom-left-cluster,
+  .bottom-right-dock {
     flex-wrap: wrap;
     justify-content: center;
   }
   .dock-tab-btn {
-    min-width: 90px;
-    padding: 9px 12px;
+    min-width: 100px;
+    padding: 0 12px;
     font-size: 0.84rem;
   }
 }

@@ -5,6 +5,8 @@ export interface WeaponDef {
   categoryLabel: string;
   stats: { damage: number; fireRate: number; accuracy: number; mobility: number; range: number };
   unlockedByDefault?: boolean;
+  image?: string;
+  unlockPriceGold?: number;
 }
 
 export interface EquipmentDef {
@@ -20,7 +22,9 @@ export interface CharacterDef {
   name: string;
   rarity: 'common' | 'epic' | 'legendary' | 'mythic';
   image: string;
+  cutoutImage?: string;
   bio: string;
+  unlockedByDefault?: boolean;
 }
 
 export interface DrawRewardItem {
@@ -31,6 +35,16 @@ export interface DrawRewardItem {
   rarity: 'epic' | 'legendary' | 'mythic';
   baseWeapon?: string;
   weight: number;
+  image?: string;
+}
+
+export interface MediaAssetMeta {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+  createdAt: string;
 }
 
 export interface LuckyDrawDef {
@@ -63,6 +77,86 @@ export interface GoldShopSeriesDef {
   seriesName: string;
   active: boolean;
   items: { id: string; name: string; baseWeapon: string; rarity: 'rare' | 'epic'; priceGold: number }[];
+}
+
+export interface EventRewardDef {
+  gold?: number;
+  star?: number;
+  item?: { id: string; name: string; itemType: string; rarity: string; baseWeapon?: string } | null;
+}
+
+export interface EventSignInDayDef {
+  day: number;
+  label: string;
+  reward: EventRewardDef;
+}
+
+export interface EventMissionDef {
+  id: string;
+  title: string;
+  type: 'login' | 'matches' | 'wins' | 'loadout';
+  target: number;
+  points: number;
+  reward: EventRewardDef;
+}
+
+export interface EventMilestoneDef {
+  id: string;
+  requiredPoints: number;
+  label: string;
+  reward: EventRewardDef;
+}
+
+export interface EventCustomRewardDef {
+  id: string;
+  label: string;
+  reward: EventRewardDef;
+}
+
+export interface ReturnEventDef {
+  id: string;
+  title: string;
+  subtitle: string;
+  tag: string;
+  theme: 'dusk_gold' | 'frost_blue' | 'mythic_red' | 'festival_crimson';
+  startDate: string;
+  endDate: string;
+  active: boolean;
+  allowEarlyClaim: boolean;
+  bannerImage: string;
+  linkedDrawId?: string;
+  eventMode?: 'template' | 'custom_bundle';
+  bundleEntry?: string;
+  bundleVersion?: number;
+  bundleFilesCount?: number;
+  customRewards?: EventCustomRewardDef[];
+  signInDays: EventSignInDayDef[];
+  missions: EventMissionDef[];
+  milestones: EventMilestoneDef[];
+}
+
+export interface ModesCatalog {
+  multiplayer: {
+    coreModes: string[];
+    practiceModes: string[];
+    coreMaps: string[];
+  };
+  battleRoyale: {
+    subModes: { id: string; name: string; teamSizes: string[]; rules: string[]; maps: string[] }[];
+  };
+  pveMonster: {
+    modes: string[];
+    teamSizes: string[];
+    layers: string[];
+    difficulties: string[];
+  };
+  storyCampaigns: {
+    id: string;
+    title: string;
+    subtitle: string;
+    rewardPreview: string;
+    chapters: { num: number; title: string; briefing: string; rewardGold: number }[];
+  }[];
 }
 
 export interface LoadoutConfig {
@@ -127,6 +221,7 @@ export interface UserProfile {
   drawProgress: Record<string, number[]>;
   storyProgress: Record<string, number>;
   mails: MailItem[];
+  eventClaims?: Record<string, string[]>;
 }
 
 export interface BootstrapData {
@@ -145,6 +240,7 @@ export interface BootstrapData {
   activeDraws: LuckyDrawDef[];
   activeCrates: SupplyCrateDef[];
   activeGoldStore: GoldShopSeriesDef[];
+  activeEvents: ReturnEventDef[];
   weapons: WeaponDef[];
   equipment: EquipmentDef[];
   characters: CharacterDef[];
@@ -160,27 +256,5 @@ export interface BootstrapData {
     }[];
   };
   rankTiers: { id: string; name: string; minPoints: number; color: string }[];
-  modes: {
-    multiplayer: {
-      coreModes: string[];
-      practiceModes: string[];
-      coreMaps: string[];
-    };
-    battleRoyale: {
-      subModes: { id: string; name: string; teamSizes: string[]; rules: string[]; maps: string[] }[];
-    };
-    pveMonster: {
-      modes: string[];
-      teamSizes: string[];
-      layers: string[];
-      difficulties: string[];
-    };
-    storyCampaigns: {
-      id: string;
-      title: string;
-      subtitle: string;
-      rewardPreview: string;
-      chapters: { num: number; title: string; briefing: string; rewardGold: number }[];
-    }[];
-  };
+  modes: ModesCatalog;
 }

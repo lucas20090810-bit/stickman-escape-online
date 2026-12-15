@@ -5,6 +5,8 @@ export interface WeaponDef {
   categoryLabel: string;
   stats: { damage: number; fireRate: number; accuracy: number; mobility: number; range: number };
   unlockedByDefault?: boolean;
+  image?: string;
+  unlockPriceGold?: number;
 }
 
 export interface EquipmentDef {
@@ -20,6 +22,7 @@ export interface CharacterDef {
   name: string;
   rarity: 'common' | 'epic' | 'legendary' | 'mythic';
   image: string;
+  cutoutImage?: string;
   bio: string;
   unlockedByDefault?: boolean;
 }
@@ -32,6 +35,40 @@ export interface DrawRewardItem {
   rarity: 'epic' | 'legendary' | 'mythic';
   baseWeapon?: string;
   weight: number; // probability weight
+  image?: string;
+}
+
+export interface MediaAssetMeta {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+  createdAt: string;
+}
+
+export interface ModesCatalog {
+  multiplayer: {
+    coreModes: string[];
+    practiceModes: string[];
+    coreMaps: string[];
+  };
+  battleRoyale: {
+    subModes: { id: string; name: string; teamSizes: string[]; rules: string[]; maps: string[] }[];
+  };
+  pveMonster: {
+    modes: string[];
+    teamSizes: string[];
+    layers: string[];
+    difficulties: string[];
+  };
+  storyCampaigns: {
+    id: string;
+    title: string;
+    subtitle: string;
+    rewardPreview: string;
+    chapters: { num: number; title: string; briefing: string; rewardGold: number }[];
+  }[];
 }
 
 export interface LuckyDrawDef {
@@ -232,6 +269,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '特戰先鋒 - 幽影',
     rarity: 'common',
     image: '/assets/operator_tactical_soldier.jpg',
+    cutoutImage: '/assets/cutout_soldier.webp',
     bio: '第 141 聯合特遣隊現役突擊隊員，精通全地形城市巷戰與精準突入。',
     unlockedByDefault: true,
   },
@@ -241,6 +279,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '聖殿騎士',
     rarity: 'mythic',
     image: '/assets/operator_mythic_templar.jpg',
+    cutoutImage: '/assets/cutout_templar.webp',
     bio: '【神化特戰員】身披黑曜碳纖重甲與赤焰面罩的暗影審判者，戰場上的不滅神話。',
   },
   {
@@ -248,6 +287,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '寒魄凜皇',
     rarity: 'mythic',
     image: '/assets/operator_frost_sovereign.jpg',
+    cutoutImage: '/assets/cutout_frost.webp',
     bio: '【神化特戰員】統御極地冰封戰線的最高指揮官，裝甲凝結永凍寒晶。',
   },
   {
@@ -255,6 +295,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '海靈 - 深海靈音',
     rarity: 'mythic',
     image: '/assets/operator_frost_sovereign.jpg',
+    cutoutImage: '/assets/cutout_frost.webp',
     bio: '【神化特戰員】來自深淵海溝的戰術潛行者，以聲納脈衝鎖定獵物。',
   },
   {
@@ -262,6 +303,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '海妖',
     rarity: 'mythic',
     image: '/assets/operator_mythic_templar.jpg',
+    cutoutImage: '/assets/cutout_templar.webp',
     bio: '【神化特戰員】深海幽靈特勤組首領，配備流體光學迷彩與高頻震波裝甲。',
   },
   // 傳奇角色 (5)
@@ -270,6 +312,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '死神',
     rarity: 'legendary',
     image: '/assets/operator_legendary_reaper.jpg',
+    cutoutImage: '/assets/cutout_reaper.webp',
     bio: '【傳奇特戰員】配戴戰術骷髏防彈面具的暗殺專家，所到之處寸草不生。',
   },
   {
@@ -277,6 +320,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '暗隱者',
     rarity: 'legendary',
     image: '/assets/operator_legendary_reaper.jpg',
+    cutoutImage: '/assets/cutout_reaper.webp',
     bio: '【傳奇特戰員】夜幕滲透部隊代號零號，專精無聲狙殺與電子反制。',
   },
   {
@@ -284,6 +328,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '蘇尼亞',
     rarity: 'legendary',
     image: '/assets/operator_tactical_soldier.jpg',
+    cutoutImage: '/assets/cutout_soldier.webp',
     bio: '【傳奇特戰員】生化戰區前線戰術指揮官，配備高機動奈米防護外骨骼。',
   },
   {
@@ -291,6 +336,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '孤狼 - 深夜曙光',
     rarity: 'legendary',
     image: '/assets/operator_legendary_reaper.jpg',
+    cutoutImage: '/assets/cutout_reaper.webp',
     bio: '【傳奇特戰員】獨自穿越焦土荒原的荒野獵人，在黎明前完成致命一擊。',
   },
   {
@@ -298,6 +344,7 @@ export const CHARACTERS_CATALOG: CharacterDef[] = [
     name: '火神 - 煉炎聚變',
     rarity: 'legendary',
     image: '/assets/operator_mythic_templar.jpg',
+    cutoutImage: '/assets/cutout_templar.webp',
     bio: '【傳奇特戰員】搭載熱核聚變戰術爐心的重裝爆破專家，烈焰焚盡戰線。',
   },
 ];
@@ -722,8 +769,8 @@ export const BATTLE_PASS_CONFIG = {
   premiumPriceStarCoins: 520,
   tiers: Array.from({ length: 50 }, (_, i) => {
     const tier = i + 1;
-    let freeReward = { type: 'gold', amount: 150, label: '150 金幣' };
-    let premiumReward = { type: 'gold', amount: 300, label: '300 金幣', itemId: '' };
+    let freeReward: { type: string; amount: number; label: string; itemId?: string } = { type: 'gold', amount: 150, label: '150 金幣' };
+    let premiumReward: { type: string; amount: number; label: string; itemId?: string } = { type: 'gold', amount: 300, label: '300 金幣', itemId: '' };
 
     if (tier === 1) {
       premiumReward = { type: 'weapon_skin', amount: 1, label: 'RAM7 - 冰封聖地', itemId: 'bp_ram7_frost' };
@@ -887,3 +934,136 @@ export const INITIAL_GAME_CONFIG = {
   newPreviewTitle: '跨年搶先預告：2027 極光破曉行動',
   newPreviewContent: '聖誕回歸慶典後將接力登場跨年限定雙神化轉盤與全新極地特別模式，記得隨時關注信箱補給與官方即時推播！',
 };
+
+export interface EventRewardDef {
+  gold?: number;
+  star?: number;
+  item?: { id: string; name: string; itemType: string; rarity: string; baseWeapon?: string } | null;
+}
+
+export interface EventSignInDayDef {
+  day: number;
+  label: string;
+  reward: EventRewardDef;
+}
+
+export interface EventMissionDef {
+  id: string;
+  title: string;
+  type: 'login' | 'matches' | 'wins' | 'loadout';
+  target: number;
+  points: number;
+  reward: EventRewardDef;
+}
+
+export interface EventMilestoneDef {
+  id: string;
+  requiredPoints: number;
+  label: string;
+  reward: EventRewardDef;
+}
+
+export interface EventCustomRewardDef {
+  id: string;
+  label: string;
+  reward: EventRewardDef;
+}
+
+export interface ReturnEventDef {
+  id: string;
+  title: string;
+  subtitle: string;
+  tag: string;
+  theme: 'dusk_gold' | 'frost_blue' | 'mythic_red' | 'festival_crimson';
+  startDate: string;
+  endDate: string;
+  active: boolean;
+  allowEarlyClaim: boolean;
+  bannerImage: string;
+  linkedDrawId?: string;
+  eventMode?: 'template' | 'custom_bundle';
+  bundleEntry?: string;
+  bundleVersion?: number;
+  bundleFilesCount?: number;
+  customRewards?: EventCustomRewardDef[];
+  signInDays: EventSignInDayDef[];
+  missions: EventMissionDef[];
+  milestones: EventMilestoneDef[];
+}
+
+export const INITIAL_EVENTS_CATALOG: ReturnEventDef[] = [
+  {
+    id: 'evt_xmas_return_2026',
+    title: '聖誕回歸・榮耀重燃',
+    subtitle: '戰士歸隊專屬戰備補給｜完成七日登入與實戰任務免費領傳奇 AK47 與傳奇特戰員「孤狼」',
+    tag: '聖誕回歸',
+    theme: 'dusk_gold',
+    startDate: '2026-12-20',
+    endDate: '2026-12-30',
+    active: true,
+    allowEarlyClaim: true,
+    bannerImage: '/assets/event_christmas_return_banner.jpg',
+    linkedDrawId: 'draw_mythic_1',
+    signInDays: [
+      { day: 1, label: '回歸見面禮', reward: { gold: 1000 } },
+      { day: 2, label: '戰備星幣袋', reward: { star: 200 } },
+      { day: 3, label: '寒冬突擊補給', reward: { gold: 1500 } },
+      { day: 4, label: '聖誕軍需禮', reward: { star: 300 } },
+      { day: 5, label: '精英回歸補給', reward: { gold: 2000 } },
+      { day: 6, label: '高階星幣箱', reward: { star: 500 } },
+      {
+        day: 7,
+        label: '聖誕傳奇大獎',
+        reward: {
+          star: 800,
+          item: {
+            id: 'evt_wpn_ak47_xmas_frostflame',
+            name: 'AK47 - 聖誕霜焰',
+            itemType: 'weapon_skin',
+            rarity: 'legendary',
+            baseWeapon: 'AK47',
+          },
+        },
+      },
+    ],
+    missions: [
+      { id: 'm_login', title: '重返戰場報到（登入遊戲大廳）', type: 'login', target: 1, points: 25, reward: { gold: 500 } },
+      { id: 'm_match1', title: '熱身實戰（完成 1 場任意模式結算）', type: 'matches', target: 1, points: 25, reward: { gold: 800 } },
+      { id: 'm_loadout', title: '檢整戰術配裝（裝備任一主武器出戰）', type: 'loadout', target: 1, points: 25, reward: { star: 150 } },
+      { id: 'm_match3', title: '老兵強勢回歸（累積完成 3 場結算）', type: 'matches', target: 3, points: 25, reward: { star: 300 } },
+    ],
+    milestones: [
+      { id: 'ms_25', requiredPoints: 25, label: '25 積分補給', reward: { gold: 1000 } },
+      { id: 'ms_50', requiredPoints: 50, label: '50 積分星幣', reward: { star: 300 } },
+      {
+        id: 'ms_75',
+        requiredPoints: 75,
+        label: '霜雪哨兵造型',
+        reward: {
+          item: {
+            id: 'evt_wpn_m4_frost_sentinel',
+            name: 'M4 - 霜雪哨兵',
+            itemType: 'weapon_skin',
+            rarity: 'epic',
+            baseWeapon: 'M4',
+          },
+        },
+      },
+      {
+        id: 'ms_100',
+        requiredPoints: 100,
+        label: '回歸終極大獎',
+        reward: {
+          star: 500,
+          item: {
+            id: 'char_leg_lonewolf',
+            name: '孤狼 - 深夜曙光',
+            itemType: 'character',
+            rarity: 'legendary',
+          },
+        },
+      },
+    ],
+  },
+];
+

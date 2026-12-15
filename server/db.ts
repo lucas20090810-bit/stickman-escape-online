@@ -4,12 +4,18 @@ import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import {
   BASE_WEAPONS,
+  BATTLE_ROYALE_CONFIG,
   CHARACTERS_CATALOG,
+  CharacterDef,
   GOLD_STORE_CATALOG,
+  INITIAL_EVENTS_CATALOG,
   INITIAL_GAME_CONFIG,
   LUCKY_DRAWS_VAULT,
   MULTIPLAYER_CONFIG,
+  PVE_MONSTER_CONFIG,
+  STORY_CAMPAIGNS,
   SUPPLY_CRATES_CATALOG,
+  WeaponDef,
   getRankByPoints,
 } from './seedData.ts';
 
@@ -113,6 +119,31 @@ export function initDatabase() {
       key TEXT PRIMARY KEY,
       value_json TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS user_event_claims (
+      user_id INTEGER NOT NULL,
+      event_id TEXT NOT NULL,
+      claim_key TEXT NOT NULL,
+      claimed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, event_id, claim_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS media_assets (
+      id TEXT PRIMARY KEY,
+      filename TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      data BLOB NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS event_bundle_files (
+      event_id TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      data BLOB NOT NULL,
+      PRIMARY KEY (event_id, file_path)
+    );
   `);
 
   // 初始化全域營運設定
@@ -141,6 +172,34 @@ export function initDatabase() {
 
   if (!getKv.get('gold_store')) {
     setKv.run('gold_store', JSON.stringify(GOLD_STORE_CATALOG));
+  }
+
+  if (!getKv.get('events_catalog')) {
+    setKv.run('events_catalog', JSON.stringify(INITIAL_EVENTS_CATALOG));
+  }
+
+  if (!getKv.get('weapons_catalog')) {
+    setKv.run('weapons_catalog', JSON.stringify(BASE_WEAPONS));
+  }
+
+  if (!getKv.get('characters_catalog')) {
+    setKv.run('characters_catalog', JSON.stringify(CHARACTERS_CATALOG));
+  }
+
+  if (!getKv.get('modes_catalog')) {
+    setKv.run(
+      'modes_catalog',
+      JSON.stringify({
+        multiplayer: {
+          coreModes: MULTIPLAYER_CONFIG.coreModes,
+          practiceModes: MULTIPLAYER_CONFIG.practiceModes,
+          coreMaps: MULTIPLAYER_CONFIG.coreMaps,
+        },
+        battleRoyale: BATTLE_ROYALE_CONFIG,
+        pveMonster: PVE_MONSTER_CONFIG,
+        storyCampaigns: STORY_CAMPAIGNS,
+      })
+    );
   }
 
   // 建立預設創辦人/管理員帳號 (對應手繪大廳左上角：賴丞丞 Lv.100)
@@ -250,7 +309,21 @@ export function grantStarterInventory(userId: number) {
      VALUES (?, ?, ?, ?, ?, ?)`
   );
 
-  for (const wpn of BASE_WEAPONS) {
+  let weapons: WeaponDef[] = BASE_WEAPONS;
+  try {
+    weapons = getKvJson<WeaponDef[]>('weapons_catalog');
+  } catch {
+    weapons = BASE_WEAPONS;
+  }
+
+  let chars: CharacterDef[] = CHARACTERS_CATALOG;
+  try {
+    chars = getKvJson<CharacterDef[]>('characters_catalog');
+  } catch {
+    chars = CHARACTERS_CATALOG;
+  }
+
+  for (const wpn of weapons) {
     if (wpn.unlockedByDefault) {
       stmt.run(
         userId,
@@ -263,7 +336,7 @@ export function grantStarterInventory(userId: number) {
     }
   }
 
-  for (const char of CHARACTERS_CATALOG) {
+  for (const char of chars) {
     if (char.unlockedByDefault) {
       stmt.run(userId, char.id, char.name, 'character', char.rarity, null);
     }
@@ -322,6 +395,15 @@ export function formatUserProfile(userId: number) {
     }
   }
 
+  const eventClaimRows = db
+    .prepare('SELECT event_id, claim_key FROM user_event_claims WHERE user_id = ?')
+    .all(userId) as { event_id: string; claim_key: string }[];
+  const eventClaims: Record<string, string[]> = {};
+  for (const r of eventClaimRows) {
+    if (!eventClaims[r.event_id]) eventClaims[r.event_id] = [];
+    eventClaims[r.event_id].push(r.claim_key);
+  }
+
   return {
     id: Number(u.id),
     username: String(u.username),
@@ -348,5 +430,6 @@ export function formatUserProfile(userId: number) {
     drawProgress,
     storyProgress,
     mails,
+    eventClaims,
   };
 }
