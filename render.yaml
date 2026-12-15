@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: stickman-escape-player
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build:player
+    startCommand: node --import tsx server/boot.ts
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: DISABLE_ADMIN_PORT
+        value: '1'
+      - key: APP_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - fromGroup: stickman-escape-shared
+
+  - type: web
+    name: stickman-escape-admin
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build:admin
+    startCommand: node --import tsx server/admin-gateway.ts
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: PLAYER_UPSTREAM
+        fromService:
+          type: web
+          name: stickman-escape-player
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - fromGroup: stickman-escape-shared
+
+envVarGroups:
+  - name: stickman-escape-shared
+    envVars:
+      - key: OPS_KEY
+        generateValue: true
