@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Check, Lock, Shield, Sparkles, Unlock, Wrench } from 'lucide-react';
 import { sfx } from '../utils/sound.ts';
-import type { BootstrapData, LoadoutConfig, UserProfile, WeaponDef } from '../types.ts';
+import {
+  GUNSMITH_ATTACHMENTS,
+  GUNSMITH_SLOTS,
+  getComputedWeaponStats,
+  getWeaponImage,
+} from '../data/visualCatalog.ts';
+import type { BootstrapData, LoadoutConfig, UserProfile, WeaponAttachments, WeaponDef } from '../types.ts';
 
 interface Props {
   initialTab: 'arsenal' | 'character';
@@ -36,7 +42,8 @@ export default function ArsenalAndCharacterScreen({
   const [tab, setTab] = useState<'arsenal' | 'character'>(initialTab);
   const [loadoutIdx, setLoadoutIdx] = useState<number>(profile.activeLoadoutIdx || 0);
   const [catKey, setCatKey] = useState<WeaponDef['category']>('ar');
-  const [subPanel, setSubPanel] = useState<'weapons' | 'tactical' | 'scorestreak' | 'operator_skill'>('weapons');
+  const [subPanel, setSubPanel] = useState<'weapons' | 'gunsmith' | 'tactical' | 'scorestreak' | 'operator_skill'>('weapons');
+  const [activeSlot, setActiveSlot] = useState<keyof WeaponAttachments>('optic');
 
   const currentLoadouts: LoadoutConfig[] = profile.loadouts;
   const activeLoadout = currentLoadouts[loadoutIdx] || currentLoadouts[0];
@@ -203,6 +210,13 @@ export default function ArsenalAndCharacterScreen({
               <button className={subPanel === 'weapons' ? 'btn-tactical' : 'btn-ghost'} onClick={() => setSubPanel('weapons')}>
                 槍械與近戰武器
               </button>
+              <button
+                id="arsenal-gunsmith-btn"
+                className={subPanel === 'gunsmith' ? 'btn-tactical' : 'btn-ghost'}
+                onClick={() => setSubPanel('gunsmith')}
+              >
+                <Wrench size={14} /> 槍匠配件改裝（4 槽位）
+              </button>
               <button className={subPanel === 'tactical' ? 'btn-tactical' : 'btn-ghost'} onClick={() => setSubPanel('tactical')}>
                 戰術道具 ({activeLoadout.tactical})
               </button>
@@ -266,21 +280,19 @@ export default function ArsenalAndCharacterScreen({
                             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{wpn.categoryLabel}</span>
                           </div>
 
-                          {wpn.image && (
-                            <img
-                              src={wpn.image}
-                              alt={wpn.name}
-                              style={{
-                                width: '100%',
-                                height: 84,
-                                objectFit: 'contain',
-                                background: 'rgba(10, 14, 20, 0.72)',
-                                border: '1px solid var(--line-subtle)',
-                                marginBottom: 8,
-                                padding: 4,
-                              }}
-                            />
-                          )}
+                          <img
+                            src={getWeaponImage(wpn)}
+                            alt={wpn.name}
+                            style={{
+                              width: '100%',
+                              height: 112,
+                              objectFit: 'cover',
+                              background: 'rgba(10, 14, 20, 0.9)',
+                              border: '1px solid var(--line-subtle)',
+                              marginBottom: 10,
+                              display: 'block',
+                            }}
+                          />
 
                           {/* 五維槍匠數值條 */}
                           <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr 28px', gap: '4px 8px', alignItems: 'center', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
@@ -359,6 +371,167 @@ export default function ArsenalAndCharacterScreen({
                 </div>
               </>
             )}
+
+            {subPanel === 'gunsmith' && (() => {
+              const primaryWpn =
+                bootstrap.weapons.find((w) => w.name === activeLoadout.primaryWeapon) || bootstrap.weapons[0];
+              const equippedAtt = activeLoadout.attachments || {};
+              const computed = getComputedWeaponStats(primaryWpn, equippedAtt);
+              const slotOptions = GUNSMITH_ATTACHMENTS.filter((a) => a.slot === activeSlot);
+
+              const setSlotAttachment = (slot: keyof WeaponAttachments, id: string) => {
+                const updated = currentLoadouts.map((ld, idx) =>
+                  idx === loadoutIdx
+                    ? { ...ld, attachments: { ...(ld.attachments || {}), [slot]: id } }
+                    : ld
+                );
+                saveLoadoutChanges(updated, loadoutIdx);
+                const attName = GUNSMITH_ATTACHMENTS.find((a) => a.id === id)?.name || id;
+                onToast(`已安裝配件【${attName}】至 ${primaryWpn.name}`);
+              };
+
+              return (
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 1.15fr) 1fr', gap: 18, alignItems: 'start' }}>
+                  <div style={{ background: 'var(--bg-panel-solid)', border: '1px solid var(--line-strong)', padding: 18 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                      <div>
+                        <div style={{ fontSize: '0.72rem', color: '#f2c929', fontFamily: 'var(--font-tactical)' }}>GUNSMITH // 槍匠改裝台</div>
+                        <h3 style={{ fontSize: '1.25rem', fontWeight: 900 }}>{activeLoadout.primarySkin || primaryWpn.name}</h3>
+                      </div>
+                      <button
+                        className="btn-ghost"
+                        style={{ fontSize: '0.78rem', padding: '5px 10px' }}
+                        onClick={() => {
+                          const updated = currentLoadouts.map((ld, idx) =>
+                            idx === loadoutIdx ? { ...ld, attachments: {} } : ld
+                          );
+                          saveLoadoutChanges(updated, loadoutIdx);
+                          onToast('已重置此背包配件回原廠配置');
+                        }}
+                      >
+                        重置原廠
+                      </button>
+                    </div>
+
+                    <div style={{ position: 'relative', marginBottom: 14, border: '1px solid var(--line-subtle)', overflow: 'hidden' }}>
+                      <img
+                        src={getWeaponImage(primaryWpn)}
+                        alt={primaryWpn.name}
+                        style={{ width: '100%', height: 220, objectFit: 'cover', display: 'block' }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 14 }}>
+                      {GUNSMITH_SLOTS.map((sl) => {
+                        const chosenId = equippedAtt[sl.key];
+                        const chosen = GUNSMITH_ATTACHMENTS.find((a) => a.id === chosenId);
+                        const isActive = activeSlot === sl.key;
+                        return (
+                          <button
+                            key={sl.key}
+                            type="button"
+                            className={isActive ? 'btn-tactical' : 'btn-ghost'}
+                            style={{ flexDirection: 'column', gap: 2, padding: '8px 6px', fontSize: '0.76rem' }}
+                            onClick={() => setActiveSlot(sl.key)}
+                          >
+                            <span style={{ fontWeight: 900 }}>{sl.label}</span>
+                            <span style={{ fontSize: '0.68rem', opacity: 0.85, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {chosen ? chosen.name.slice(0, 5) : '原廠'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '48px 1fr 64px', gap: '6px 10px', alignItems: 'center', fontSize: '0.8rem' }}>
+                      {[
+                        { label: '傷害', base: primaryWpn.stats.damage, cur: computed.damage },
+                        { label: '射速', base: primaryWpn.stats.fireRate, cur: computed.fireRate },
+                        { label: '精準', base: primaryWpn.stats.accuracy, cur: computed.accuracy },
+                        { label: '機動', base: primaryWpn.stats.mobility, cur: computed.mobility },
+                        { label: '射程', base: primaryWpn.stats.range, cur: computed.range },
+                      ].map((s) => {
+                        const diff = s.cur - s.base;
+                        return (
+                          <React.Fragment key={s.label}>
+                            <span style={{ color: 'var(--text-secondary)' }}>{s.label}</span>
+                            <div style={{ height: 7, background: 'var(--bg-obsidian)', position: 'relative' }}>
+                              <div style={{ width: `${s.cur}%`, height: '100%', background: diff > 0 ? '#10b981' : diff < 0 ? '#f87171' : 'var(--gold-primary)' }} />
+                            </div>
+                            <span style={{ fontFamily: 'var(--font-tactical)', textAlign: 'right', color: diff > 0 ? '#6ee7b7' : diff < 0 ? '#fca5a5' : '#e2e8f0' }}>
+                              {s.cur} {diff !== 0 && `(${diff > 0 ? '+' : ''}${diff})`}
+                            </span>
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ fontWeight: 900, color: '#f2c929', fontSize: '0.96rem' }}>
+                      選擇【{GUNSMITH_SLOTS.find((s) => s.key === activeSlot)?.label}】配件
+                    </div>
+                    {slotOptions.map((att) => {
+                      const isEquipped =
+                        equippedAtt[att.slot] === att.id ||
+                        (!equippedAtt[att.slot] && att.id.endsWith('_none'));
+                      const deltas = [
+                        att.delta.damage ? `傷害 ${att.delta.damage > 0 ? '+' : ''}${att.delta.damage}` : '',
+                        att.delta.fireRate ? `射速 ${att.delta.fireRate > 0 ? '+' : ''}${att.delta.fireRate}` : '',
+                        att.delta.accuracy ? `精準 ${att.delta.accuracy > 0 ? '+' : ''}${att.delta.accuracy}` : '',
+                        att.delta.mobility ? `機動 ${att.delta.mobility > 0 ? '+' : ''}${att.delta.mobility}` : '',
+                        att.delta.range ? `射程 ${att.delta.range > 0 ? '+' : ''}${att.delta.range}` : '',
+                      ].filter(Boolean);
+                      return (
+                        <div
+                          key={att.id}
+                          style={{
+                            padding: 14,
+                            background: 'var(--bg-panel-solid)',
+                            border: isEquipped ? '1px solid #f2c929' : '1px solid var(--line-subtle)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ fontSize: '0.95rem' }}>{att.name}</strong>
+                            {isEquipped && <span className="rarity-badge rarity-legendary">裝備中</span>}
+                          </div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{att.description}</div>
+                          {deltas.length > 0 && (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {deltas.map((d) => (
+                                <span
+                                  key={d}
+                                  style={{
+                                    fontSize: '0.72rem',
+                                    padding: '2px 7px',
+                                    background: d.includes('+') ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)',
+                                    color: d.includes('+') ? '#6ee7b7' : '#fca5a5',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {d}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            className={isEquipped ? 'btn-tactical' : 'btn-ghost'}
+                            style={{ width: '100%', padding: '7px 12px', fontSize: '0.82rem' }}
+                            onClick={() => setSlotAttachment(att.slot, att.id)}
+                          >
+                            {isEquipped ? '目前使用中' : '安裝此配件'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {subPanel === 'tactical' && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 14 }}>

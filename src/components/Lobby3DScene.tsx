@@ -7,6 +7,7 @@ interface Lobby3DSceneProps {
   characterRarity: 'common' | 'epic' | 'legendary' | 'mythic';
   characterCutout: string;
   weaponSkin?: string | null;
+  bgImage?: string;
 }
 
 function getRimColors(characterId: string, rarity: Lobby3DSceneProps['characterRarity']) {
@@ -193,6 +194,7 @@ export default function Lobby3DScene({
   characterId,
   characterRarity,
   characterCutout,
+  bgImage = '/assets/codm_dusk_outpost_bg.jpg',
 }: Lobby3DSceneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -208,6 +210,8 @@ export default function Lobby3DScene({
     uRimAccent: { value: THREE.Color };
     uTime: { value: number };
   } | null>(null);
+  const bgUniformsRef = useRef<{ uTex: { value: THREE.Texture }; uTime: { value: number } } | null>(null);
+  const loadedBgTexRef = useRef<THREE.Texture | null>(null);
   const operatorMeshRef = useRef<THREE.Mesh | null>(null);
   const backHaloMatRef = useRef<THREE.SpriteMaterial | null>(null);
   const loadedCutoutTexRef = useRef<THREE.Texture | null>(null);
@@ -252,16 +256,18 @@ export default function Lobby3DScene({
 
     const texLoader = new THREE.TextureLoader();
 
-    // ================== LAYER 1: LIVING 3D DUSK OUTPOST BACKDROP ==================
-    const bgTex = texLoader.load('/assets/codm_dusk_outpost_bg.jpg');
+    // ================== LAYER 1: LIVING 3D OUTPOST BACKDROP ==================
+    const bgTex = texLoader.load(bgImage || '/assets/codm_dusk_outpost_bg.jpg');
     bgTex.colorSpace = THREE.SRGBColorSpace;
     bgTex.minFilter = THREE.LinearMipmapLinearFilter;
     bgTex.magFilter = THREE.LinearFilter;
+    loadedBgTexRef.current = bgTex;
 
     const bgUniforms = {
       uTex: { value: bgTex },
       uTime: { value: 0 },
     };
+    bgUniformsRef.current = bgUniforms;
     const bgMat = new THREE.ShaderMaterial({
       uniforms: bgUniforms,
       vertexShader: BACKDROP_VERT,
@@ -602,12 +608,38 @@ export default function Lobby3DScene({
     };
   }, [characterCutout, characterId, characterRarity]);
 
+  // Swap lobby background texture cleanly when Admin changes theme
+  useEffect(() => {
+    const bgUniforms = bgUniformsRef.current;
+    if (!bgUniforms || !bgImage) return;
+    let cancelled = false;
+    const loader = new THREE.TextureLoader();
+    loader.load(bgImage, (nextTex) => {
+      if (cancelled) {
+        nextTex.dispose();
+        return;
+      }
+      nextTex.colorSpace = THREE.SRGBColorSpace;
+      nextTex.minFilter = THREE.LinearMipmapLinearFilter;
+      nextTex.magFilter = THREE.LinearFilter;
+      const prevTex = loadedBgTexRef.current;
+      bgUniforms.uTex.value = nextTex;
+      loadedBgTexRef.current = nextTex;
+      if (prevTex && prevTex !== nextTex) {
+        prevTex.dispose();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bgImage]);
+
   if (webglFailed) {
     return (
       <div
         className="lobby-3d-canvas-wrap"
         style={{
-          backgroundImage: 'url(/assets/codm_dusk_outpost_bg.jpg)',
+          backgroundImage: `url(${bgImage || '/assets/codm_dusk_outpost_bg.jpg'})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           display: 'flex',

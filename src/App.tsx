@@ -5,6 +5,7 @@ import {
   Bell,
   Briefcase,
   ChevronRight,
+  ClipboardCheck,
   Compass,
   Flag,
   Flame,
@@ -16,7 +17,9 @@ import {
   Settings,
   Shield,
   ShoppingBag,
+  Trophy,
   Tv,
+  UserCheck,
   UserPlus,
   Users,
   Volume2,
@@ -28,6 +31,8 @@ import Lobby3DScene from './components/Lobby3DScene.tsx';
 import ModeAndMatchScreen from './components/ModeAndMatchScreen.tsx';
 import ArsenalAndCharacterScreen from './components/ArsenalAndCharacterScreen.tsx';
 import DrawsStoreBpScreen from './components/DrawsStoreBpScreen.tsx';
+import SocialHubModal, { type SocialHubTab } from './components/SocialHubModal.tsx';
+import { LOBBY_THEMES } from './data/visualCatalog.ts';
 import { sfx } from './utils/sound.ts';
 import type { BootstrapData, UserProfile } from './types.ts';
 
@@ -38,6 +43,13 @@ interface ChatMsg {
   rank: string;
   text: string;
   time: string;
+}
+
+interface PartyRoomState {
+  id: string;
+  leaderId: number;
+  modeName: string;
+  members: { userId: number; nickname: string; level: number; rankName: string; avatar: string; avatarFrame: string; ready: boolean }[];
 }
 
 export default function App() {
@@ -56,12 +68,15 @@ export default function App() {
 
   // 大廳彈窗狀態
   const [showUpdateModal, setShowUpdateModal] = useState(false);
-  const [showNewPreviewModal, setShowNewPreviewModal] = useState(false);
+  const [socialHubTab, setSocialHubTab] = useState<SocialHubTab | null>(null);
   const [showMailModal, setShowMailModal] = useState(false);
   const [showFriendsDrawer, setShowFriendsDrawer] = useState(false);
   const [showRankLadderModal, setShowRankLadderModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
+  const [bgmVolume, setBgmVolume] = useState(0.45);
+  const [partyRoom, setPartyRoom] = useState<PartyRoomState | null>(null);
+  const [pendingInvite, setPendingInvite] = useState<{ roomId: string; fromNickname: string; modeName: string } | null>(null);
 
   // 即時跑馬燈、Toast、好友與聊天室
   const [marquee, setMarquee] = useState<string>('');
@@ -75,6 +90,7 @@ export default function App() {
   const [friendSearch, setFriendSearch] = useState('');
 
   const socketRef = useRef<Socket | null>(null);
+  const bgmRef = useRef<HTMLAudioElement | null>(null);
 
   const triggerToast = (msg: string) => {
     setToast(msg);
@@ -153,11 +169,38 @@ export default function App() {
     socket.on('presence:update', (list: { userId: number; nickname: string; activity: string }[]) => {
       setOnlinePlayers(list);
     });
+    socket.on('party:update', (room: PartyRoomState | null) => {
+      setPartyRoom(room);
+    });
+    socket.on('party:invited', (inv: { roomId: string; fromNickname: string; modeName: string }) => {
+      sfx.playAlert();
+      setPendingInvite(inv);
+      triggerToast(`【組隊邀請】${inv.fromNickname} 邀請你加入 ${inv.modeName}`);
+    });
 
     return () => {
       socket.disconnect();
     };
   }, [token]);
+
+  // 同步後台大廳背景音樂循環播放
+  useEffect(() => {
+    const audio = bgmRef.current;
+    const url = bootstrap?.gameConfig?.lobbyBgmUrl;
+    if (!audio || !url) return;
+    if (audio.getAttribute('data-src') !== url) {
+      audio.src = url;
+      audio.setAttribute('data-src', url);
+    }
+    audio.volume = Math.max(0, Math.min(1, bgmVolume));
+    if (soundOn && token) {
+      audio.play().catch(() => {
+        // Browser may wait for first click gesture
+      });
+    } else {
+      audio.pause();
+    }
+  }, [bootstrap?.gameConfig?.lobbyBgmUrl, soundOn, bgmVolume, token]);
 
   const loadFriends = async () => {
     if (!token) return;
@@ -232,15 +275,24 @@ export default function App() {
     setChatInput('');
   };
 
+  const lobbyBgImage =
+    bootstrap.gameConfig.customLobbyBg ||
+    LOBBY_THEMES.find((t) => t.id === bootstrap.gameConfig.lobbyTheme)?.bgImage ||
+    '/assets/codm_dusk_outpost_bg.jpg';
+
   return (
     <div className="lobby-viewport">
-      {/* 即時 3D 聖誕戰術機庫＋立體特戰兵＋立體槍枝 */}
+      {/* 循環播放大廳背景音樂（管理員可在後台隨時上傳更換） */}
+      <audio ref={bgmRef} loop preload="auto" />
+
+      {/* 即時 3D 戰術大廳場景（支援後台一鍵切換主題） */}
       <Lobby3DScene
         mode="lobby"
         characterId={equippedChar.id}
         characterRarity={equippedChar.rarity}
         characterCutout={equippedChar.cutoutImage || '/assets/cutout_frost.webp'}
         weaponSkin={activeLoadout.primarySkin}
+        bgImage={lobbyBgImage}
       />
 
       {/* 全服跑馬燈 */}
@@ -363,11 +415,11 @@ export default function App() {
             <button
               id="new-preview-btn"
               className="icon-sq-btn"
-              title="NEW 新消息與改版預告"
+              title="最新消息與官方貼文"
               style={{ fontWeight: 900, fontSize: '0.68rem', fontFamily: 'var(--font-tactical)', color: '#f2c929' }}
               onClick={() => {
                 sfx.playClick();
-                setShowNewPreviewModal(true);
+                setSocialHubTab('news');
               }}
             >
               NEW
@@ -541,6 +593,46 @@ export default function App() {
               {bootstrap.activeDraws.length} 池
             </span>
           </button>
+
+          {/* 6. 任務 / 排行 / 兌換碼 輕量捷徑列 */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+            <button
+              id="lobby-tasks-btn"
+              type="button"
+              className="codm-dock-mini"
+              style={{ height: 32, padding: '0 4px', fontSize: '0.72rem', justifyContent: 'center', gap: 3 }}
+              onClick={() => {
+                sfx.playClick();
+                setSocialHubTab('tasks');
+              }}
+            >
+              <ClipboardCheck size={13} color="#f2c929" /> 任務
+            </button>
+            <button
+              id="lobby-lb-btn"
+              type="button"
+              className="codm-dock-mini"
+              style={{ height: 32, padding: '0 4px', fontSize: '0.72rem', justifyContent: 'center', gap: 3 }}
+              onClick={() => {
+                sfx.playClick();
+                setSocialHubTab('leaderboard');
+              }}
+            >
+              <Trophy size={13} color="#38bdf8" /> 排行
+            </button>
+            <button
+              id="lobby-redeem-btn"
+              type="button"
+              className="codm-dock-mini"
+              style={{ height: 32, padding: '0 4px', fontSize: '0.72rem', justifyContent: 'center', gap: 3 }}
+              onClick={() => {
+                sfx.playClick();
+                setSocialHubTab('redeem');
+              }}
+            >
+              <Gift size={13} color="#6ee7b7" /> 序號
+            </button>
+          </div>
         </aside>
 
         {/* 正中央：開闊展示 3D 黃昏哨站與特戰兵 (無旋轉控制按鈕遮擋) */}
@@ -798,24 +890,59 @@ export default function App() {
         </div>
       )}
 
-      {/* ================= 彈窗 2：右上角 NEW 新消息與新版本預告 ================= */}
-      {showNewPreviewModal && (
-        <div className="modal-backdrop" onClick={() => setShowNewPreviewModal(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <span className="rarity-badge rarity-epic">NEW // 最新情報預告</span>
-              <button className="icon-sq-btn" onClick={() => setShowNewPreviewModal(false)}>
-                <X size={17} />
-              </button>
+      {/* ================= 彈窗 2：SocialHub（NEW 最新消息 / 任務 / 排行榜 / 兌換碼 / 個人名片牆） ================= */}
+      {socialHubTab && (
+        <SocialHubModal
+          initialTab={socialHubTab}
+          bootstrap={bootstrap}
+          profile={profile}
+          token={token}
+          onClose={() => setSocialHubTab(null)}
+          onProfileUpdate={setProfile}
+          onToast={triggerToast}
+        />
+      )}
+
+      {/* 收到好友組隊邀請即時通知 */}
+      {pendingInvite && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 72,
+            right: 20,
+            zIndex: 110,
+            padding: '12px 16px',
+            background: 'rgba(12, 17, 24, 0.96)',
+            border: '1px solid #f2c929',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 900, fontSize: '0.88rem', color: '#f2c929' }}>
+              {pendingInvite.fromNickname} 邀請你組隊
             </div>
-            <h2 style={{ fontSize: '1.35rem', fontWeight: 900, marginBottom: 10 }}>{bootstrap.gameConfig.newPreviewTitle}</h2>
-            <p style={{ fontSize: '0.94rem', color: 'var(--text-secondary)', lineHeight: 1.7, marginBottom: 20 }}>
-              {bootstrap.gameConfig.newPreviewContent}
-            </p>
-            <button className="btn-tactical" style={{ width: '100%' }} onClick={() => setShowNewPreviewModal(false)}>
-              關閉預告
-            </button>
+            <div style={{ fontSize: '0.76rem', color: '#cbd5e1' }}>{pendingInvite.modeName}</div>
           </div>
+          <button
+            className="btn-tactical"
+            style={{ padding: '6px 10px', fontSize: '0.78rem' }}
+            onClick={() => {
+              socketRef.current?.emit('party:join', { roomId: pendingInvite.roomId });
+              setPendingInvite(null);
+              setShowFriendsDrawer(true);
+            }}
+          >
+            加入
+          </button>
+          <button
+            className="btn-ghost"
+            style={{ padding: '6px 8px', fontSize: '0.76rem' }}
+            onClick={() => setPendingInvite(null)}
+          >
+            略過
+          </button>
         </div>
       )}
 
@@ -877,13 +1004,25 @@ export default function App() {
       {showRankLadderModal && (
         <div className="modal-backdrop" onClick={() => setShowRankLadderModal(false)}>
           <div className="modal-card" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 10, flexWrap: 'wrap' }}>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 900 }}>
                 特戰員檔案：{profile.nickname}（Lv.{profile.level}）
               </h2>
-              <button className="icon-sq-btn" onClick={() => setShowRankLadderModal(false)}>
-                <X size={17} />
-              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  className="btn-tactical"
+                  style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+                  onClick={() => {
+                    setShowRankLadderModal(false);
+                    setSocialHubTab('showcase');
+                  }}
+                >
+                  <UserCheck size={15} /> 編輯個人名片牆
+                </button>
+                <button className="icon-sq-btn" onClick={() => setShowRankLadderModal(false)}>
+                  <X size={17} />
+                </button>
+              </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 18 }}>
@@ -982,25 +1121,98 @@ export default function App() {
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: 6 }}>
                   我的戰友 ({friends.length})
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 165, overflowY: 'auto', marginBottom: 12 }}>
                   {friends.length === 0 ? (
                     <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', padding: 12, background: 'var(--bg-obsidian)' }}>
                       尚無好友，可輸入其他玩家暱稱（例如「賴丞丞」）互加戰友！
                     </div>
                   ) : (
                     friends.map((f) => (
-                      <div key={f.id} style={{ padding: '9px 11px', background: 'var(--bg-obsidian)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div key={f.id} style={{ padding: '9px 11px', background: 'var(--bg-obsidian)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <div>
                           <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{f.nickname}</div>
                           <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
                             Lv.{f.level} ｜ {f.rank}
                           </div>
                         </div>
-                        <span style={{ fontSize: '0.75rem', color: f.online ? '#6ee7b7' : 'var(--text-muted)' }}>
-                          {f.online ? `● ${f.activity}` : '離線'}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: '0.72rem', color: f.online ? '#6ee7b7' : 'var(--text-muted)' }}>
+                            {f.online ? '● 在線' : '離線'}
+                          </span>
+                          {f.online && (
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                              onClick={() => {
+                                socketRef.current?.emit('party:invite', { targetUserId: f.id });
+                                triggerToast(`已送出組隊邀請給 ${f.nickname}`);
+                              }}
+                            >
+                              邀請
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))
+                  )}
+                </div>
+
+                {/* 好友組隊房間 */}
+                <div style={{ padding: 12, background: 'rgba(10,14,20,0.9)', border: '1px solid rgba(242,201,41,0.4)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <strong style={{ fontSize: '0.84rem', color: '#f2c929' }}>
+                      {partyRoom ? `組隊房間 ${partyRoom.id} (${partyRoom.members.length}/5)` : '好友組隊房間'}
+                    </strong>
+                    {partyRoom ? (
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ padding: '3px 8px', fontSize: '0.72rem', color: '#fca5a5' }}
+                        onClick={() => socketRef.current?.emit('party:leave')}
+                      >
+                        退出隊伍
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-tactical"
+                        style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                        onClick={() => socketRef.current?.emit('party:create', { modeName: '多人模式・經典爆破' })}
+                      >
+                        建立房間
+                      </button>
+                    )}
+                  </div>
+                  {partyRoom ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {partyRoom.members.map((m) => (
+                        <div key={m.userId} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem' }}>
+                          <img src={m.avatar} alt={m.nickname} style={{ width: 26, height: 26, objectFit: 'cover' }} />
+                          <span style={{ flex: 1 }}>
+                            {m.nickname} {m.userId === partyRoom.leaderId && <strong style={{ color: '#f2c929' }}>[隊長]</strong>}
+                          </span>
+                          <span style={{ fontSize: '0.72rem', color: m.ready ? '#6ee7b7' : '#fde68a' }}>
+                            {m.ready ? '已準備' : '準備中'}
+                          </span>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ marginTop: 4, padding: '5px 8px', fontSize: '0.76rem' }}
+                        onClick={() => {
+                          const me = partyRoom.members.find((m) => m.userId === profile.id);
+                          socketRef.current?.emit('party:ready', { ready: !me?.ready });
+                        }}
+                      >
+                        切換準備狀態
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                      建立房間後可一鍵邀請線上好友入隊開黑！
+                    </div>
                   )}
                 </div>
               </div>
@@ -1034,7 +1246,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ================= 彈窗 6：設定 (音效開關與登出，絕無任何前往後台的按鈕) ================= */}
+      {/* ================= 彈窗 6：設定 (音效、大廳音樂音量與登出) ================= */}
       {showSettingsModal && (
         <div className="modal-backdrop" onClick={() => setShowSettingsModal(false)}>
           <div className="modal-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
@@ -1058,10 +1270,29 @@ export default function App() {
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {soundOn ? <Volume2 size={18} color="var(--gold-primary)" /> : <VolumeX size={18} />}
-                  介面戰術音效
+                  介面音效與大廳音樂
                 </span>
                 <strong style={{ color: soundOn ? '#6ee7b7' : 'var(--text-muted)' }}>{soundOn ? '已開啟' : '已靜音'}</strong>
               </button>
+
+              <div style={{ padding: '10px 16px', background: 'var(--bg-obsidian)', fontSize: '0.82rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, color: 'var(--text-secondary)' }}>
+                  <span>大廳背景音樂音量</span>
+                  <span>{Math.round(bgmVolume * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={bgmVolume}
+                  onChange={(e) => setBgmVolume(Number(e.target.value))}
+                  style={{ width: '100%' }}
+                />
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                  目前曲目：{bootstrap.gameConfig.lobbyBgmName || (bootstrap.gameConfig.lobbyBgmUrl ? '自訂大廳音樂（循環播放）' : '管理員尚未上傳音樂')}
+                </div>
+              </div>
 
               <div style={{ padding: '12px 16px', background: 'var(--bg-obsidian)', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
                 登入帳號：<strong style={{ color: '#fff' }}>{profile.username}</strong>（暱稱：{profile.nickname}）

@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { sfx } from '../utils/sound.ts';
+import { getMapImage, getModeDescription } from '../data/visualCatalog.ts';
 import type { BootstrapData, UserProfile } from '../types.ts';
 
 interface Props {
@@ -359,47 +360,148 @@ export default function ModeAndMatchScreen({
                     </button>
                   ))}
               </div>
+
+              {/* 模式詳細說明 */}
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: '12px 14px',
+                  background: 'rgba(10, 14, 20, 0.85)',
+                  border: '1px solid rgba(242, 201, 41, 0.35)',
+                  borderLeft: '3px solid #f2c929',
+                }}
+              >
+                <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#f2c929', marginBottom: 4 }}>
+                  模式說明：{selectedMpMode}
+                </div>
+                <div style={{ fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                  {getModeDescription(selectedMpMode, bootstrap.gameConfig.modeDescriptions?.[selectedMpMode])}
+                </div>
+              </div>
             </section>
 
             <section style={{ background: 'var(--bg-panel-solid)', border: '1px solid var(--line-strong)', padding: 20 }}>
               <h2 style={{ fontSize: '1.05rem', fontWeight: 900, marginBottom: 12 }}>
                 步驟 2：選擇作戰地圖（含開放中之限時節慶地圖）
               </h2>
+              <div style={{ position: 'relative', height: 118, marginBottom: 12, border: '1px solid var(--gold-bright)', overflow: 'hidden' }}>
+                <img
+                  src={getMapImage(selectedMpMap, bootstrap.gameConfig.mapImages)}
+                  alt={selectedMpMap}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background: 'linear-gradient(0deg, rgba(8,12,18,0.88) 0%, rgba(8,12,18,0.12) 60%)',
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    justifyContent: 'space-between',
+                    padding: '10px 14px',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '0.68rem', color: '#f2c929', fontWeight: 800 }}>目前已選擇地圖</div>
+                    <div style={{ fontSize: '1.08rem', fontWeight: 900, color: '#fff' }}>{selectedMpMap}</div>
+                  </div>
+                  <span style={{ fontSize: '0.76rem', color: '#cbd5e1' }}>{selectedMpMode}</span>
+                </div>
+              </div>
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(126px, 1fr))',
                   gap: 8,
-                  maxHeight: 370,
+                  maxHeight: 270,
                   overflowY: 'auto',
                   paddingRight: 4,
                 }}
               >
-                {activeLimitedMaps.map((lm) => (
-                  <button
-                    key={lm.id}
-                    className={selectedMpMap === lm.name ? 'btn-tactical' : 'btn-ghost'}
-                    style={{ borderColor: 'var(--ice-cyan)' }}
-                    onClick={() => {
-                      sfx.playClick();
-                      setSelectedMpMap(lm.name);
-                    }}
-                  >
-                    ❄ {lm.name}
-                  </button>
-                ))}
-                {bootstrap.modes.multiplayer.coreMaps.map((map) => (
-                  <button
-                    key={map}
-                    className={selectedMpMap === map ? 'btn-tactical' : 'btn-ghost'}
-                    onClick={() => {
-                      sfx.playClick();
-                      setSelectedMpMap(map);
-                    }}
-                  >
-                    {map}
-                  </button>
-                ))}
+                {activeLimitedMaps.map((lm) => {
+                  const sel = selectedMpMap === lm.name;
+                  return (
+                    <button
+                      key={lm.id}
+                      type="button"
+                      onClick={() => {
+                        sfx.playClick();
+                        setSelectedMpMap(lm.name);
+                      }}
+                      style={{
+                        position: 'relative',
+                        height: 68,
+                        padding: 0,
+                        overflow: 'hidden',
+                        border: sel ? '2px solid #f2c929' : '1px solid rgba(56,189,248,0.55)',
+                        background: '#0b1016',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <img
+                        src={getMapImage(lm.name, bootstrap.gameConfig.mapImages)}
+                        alt={lm.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: sel ? 1 : 0.72 }}
+                      />
+                      <span
+                        style={{
+                          position: 'absolute',
+                          inset: 'auto 0 0 0',
+                          padding: '3px 6px',
+                          background: 'linear-gradient(0deg, rgba(6,10,16,0.92), transparent)',
+                          color: '#7dd3fc',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          textAlign: 'left',
+                        }}
+                      >
+                        ❄ {lm.name}
+                      </span>
+                    </button>
+                  );
+                })}
+                {bootstrap.modes.multiplayer.coreMaps.map((map) => {
+                  const sel = selectedMpMap === map;
+                  return (
+                    <button
+                      key={map}
+                      type="button"
+                      onClick={() => {
+                        sfx.playClick();
+                        setSelectedMpMap(map);
+                      }}
+                      style={{
+                        position: 'relative',
+                        height: 68,
+                        padding: 0,
+                        overflow: 'hidden',
+                        border: sel ? '2px solid #f2c929' : '1px solid var(--line-subtle)',
+                        background: '#0b1016',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <img
+                        src={getMapImage(map, bootstrap.gameConfig.mapImages)}
+                        alt={map}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: sel ? 1 : 0.72 }}
+                      />
+                      <span
+                        style={{
+                          position: 'absolute',
+                          inset: 'auto 0 0 0',
+                          padding: '3px 6px',
+                          background: 'linear-gradient(0deg, rgba(6,10,16,0.92), transparent)',
+                          color: sel ? '#f2c929' : '#fff',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          textAlign: 'left',
+                        }}
+                      >
+                        {map}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           </div>
@@ -480,20 +582,66 @@ export default function ModeAndMatchScreen({
 
               <div>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 8 }}>選擇部署戰區地圖：</div>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  {brSub.maps.map((mp) => (
-                    <button
-                      key={mp}
-                      className={brMap === mp ? 'btn-tactical' : 'btn-ghost'}
-                      style={{ padding: '12px 22px' }}
-                      onClick={() => {
-                        sfx.playClick();
-                        setBrMap(mp);
-                      }}
-                    >
-                      {mp}
-                    </button>
-                  ))}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
+                  {brSub.maps.map((mp) => {
+                    const sel = brMap === mp;
+                    return (
+                      <button
+                        key={mp}
+                        type="button"
+                        onClick={() => {
+                          sfx.playClick();
+                          setBrMap(mp);
+                        }}
+                        style={{
+                          position: 'relative',
+                          height: 92,
+                          padding: 0,
+                          overflow: 'hidden',
+                          border: sel ? '2px solid #f2c929' : '1px solid var(--line-subtle)',
+                          background: '#0b1016',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <img
+                          src={getMapImage(mp, bootstrap.gameConfig.mapImages)}
+                          alt={mp}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: sel ? 1 : 0.72 }}
+                        />
+                        <span
+                          style={{
+                            position: 'absolute',
+                            inset: 'auto 0 0 0',
+                            padding: '5px 8px',
+                            background: 'linear-gradient(0deg, rgba(6,10,16,0.92), transparent)',
+                            color: sel ? '#f2c929' : '#fff',
+                            fontSize: '0.82rem',
+                            fontWeight: 900,
+                            textAlign: 'left',
+                          }}
+                        >
+                          {mp}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: '12px 14px',
+                  background: 'rgba(10, 14, 20, 0.85)',
+                  border: '1px solid rgba(242, 201, 41, 0.35)',
+                  borderLeft: '3px solid #f2c929',
+                }}
+              >
+                <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#f2c929', marginBottom: 4 }}>
+                  戰場模式說明：{brSub.name}
+                </div>
+                <div style={{ fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                  {getModeDescription(brSub.name, bootstrap.gameConfig.modeDescriptions?.[brSub.name])}
                 </div>
               </div>
             </section>
@@ -518,6 +666,23 @@ export default function ModeAndMatchScreen({
                     {m}
                   </button>
                 ))}
+              </div>
+
+              <div
+                style={{
+                  marginBottom: 16,
+                  padding: '10px 12px',
+                  background: 'rgba(10, 14, 20, 0.85)',
+                  border: '1px solid rgba(242, 201, 41, 0.35)',
+                  borderLeft: '3px solid #f2c929',
+                }}
+              >
+                <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#f2c929', marginBottom: 3 }}>
+                  模式說明：{pveMode}
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#cbd5e1', lineHeight: 1.5 }}>
+                  {getModeDescription(pveMode, bootstrap.gameConfig.modeDescriptions?.[pveMode])}
+                </div>
               </div>
 
               <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: 8 }}>出戰人數設定：</div>
@@ -554,21 +719,50 @@ export default function ModeAndMatchScreen({
             </section>
 
             <section style={{ background: 'var(--bg-panel-solid)', border: '1px solid var(--line-strong)', padding: 20 }}>
-              <h2 style={{ fontSize: '1.05rem', fontWeight: 900, marginBottom: 12 }}>選擇異變空間層數（共 9 層域）</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(125px, 1fr))', gap: 10 }}>
-                {bootstrap.modes.pveMonster.layers.map((layer) => (
-                  <button
-                    key={layer}
-                    className={pveLayer === layer ? 'btn-tactical' : 'btn-ghost'}
-                    style={{ padding: '14px 12px' }}
-                    onClick={() => {
-                      sfx.playClick();
-                      setPveLayer(layer);
-                    }}
-                  >
-                    {layer}
-                  </button>
-                ))}
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 900, marginBottom: 12 }}>選擇異變空間層數（共 {bootstrap.modes.pveMonster.layers.length} 層域）</h2>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(136px, 1fr))', gap: 10 }}>
+                {bootstrap.modes.pveMonster.layers.map((layer) => {
+                  const sel = pveLayer === layer;
+                  return (
+                    <button
+                      key={layer}
+                      type="button"
+                      onClick={() => {
+                        sfx.playClick();
+                        setPveLayer(layer);
+                      }}
+                      style={{
+                        position: 'relative',
+                        height: 82,
+                        padding: 0,
+                        overflow: 'hidden',
+                        border: sel ? '2px solid #f2c929' : '1px solid var(--line-subtle)',
+                        background: '#0b1016',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <img
+                        src={getMapImage(layer, bootstrap.gameConfig.mapImages)}
+                        alt={layer}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: sel ? 1 : 0.72 }}
+                      />
+                      <span
+                        style={{
+                          position: 'absolute',
+                          inset: 'auto 0 0 0',
+                          padding: '4px 6px',
+                          background: 'linear-gradient(0deg, rgba(6,10,16,0.92), transparent)',
+                          color: sel ? '#f2c929' : '#fff',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          textAlign: 'left',
+                        }}
+                      >
+                        {layer}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           </div>

@@ -144,7 +144,47 @@ export function initDatabase() {
       data BLOB NOT NULL,
       PRIMARY KEY (event_id, file_path)
     );
+
+    CREATE TABLE IF NOT EXISTS redeem_code_uses (
+      code TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      used_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (code, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS user_task_progress (
+      user_id INTEGER NOT NULL,
+      period_key TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      progress INTEGER NOT NULL DEFAULT 0,
+      claimed INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, period_key, task_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS news_posts (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      tag TEXT NOT NULL DEFAULT '最新消息',
+      image TEXT,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      published INTEGER NOT NULL DEFAULT 1,
+      author TEXT NOT NULL DEFAULT '丞丞GAME 官方',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
+
+  // 安全擴充 users 欄位（既有資料庫也能無痛升級）
+  const userCols = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
+  if (!userCols.includes('bio')) {
+    db.exec("ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT '隨時開戰，衝上神化 MAX！'");
+  }
+  if (!userCols.includes('avatar_frame')) {
+    db.exec("ALTER TABLE users ADD COLUMN avatar_frame TEXT NOT NULL DEFAULT 'default'");
+  }
+  if (!userCols.includes('showcase_weapon')) {
+    db.exec("ALTER TABLE users ADD COLUMN showcase_weapon TEXT NOT NULL DEFAULT ''");
+  }
 
   // 初始化全域營運設定
   const getKv = db.prepare('SELECT value_json FROM kv_store WHERE key = ?');
@@ -158,7 +198,86 @@ export function initDatabase() {
         limitedModes: MULTIPLAYER_CONFIG.limitedModes,
         limitedMaps: MULTIPLAYER_CONFIG.limitedMaps,
         dailyCheckinRewardGold: 300,
+        lobbyTheme: 'dusk_outpost',
+        lobbyBgmVolume: 0.45,
+        mapImages: {},
+        modeDescriptions: {},
       })
+    );
+  }
+
+  if (!getKv.get('redeem_codes')) {
+    setKv.run(
+      'redeem_codes',
+      JSON.stringify([
+        {
+          code: 'WELCOME2026',
+          title: '新兵歡迎戰備禮包',
+          rewardGold: 1500,
+          rewardStar: 300,
+          rewardItem: null,
+          maxUses: 999,
+          usedCount: 0,
+          expiresAt: '2027-12-31',
+          active: true,
+          createdAt: new Date().toISOString(),
+        },
+        {
+          code: 'CCGM888',
+          title: '丞丞GAME 官方回饋碼',
+          rewardGold: 2000,
+          rewardStar: 500,
+          rewardItem: null,
+          maxUses: 500,
+          usedCount: 0,
+          expiresAt: '2027-12-31',
+          active: true,
+          createdAt: new Date().toISOString(),
+        },
+      ])
+    );
+  }
+
+  if (!getKv.get('tasks_catalog')) {
+    setKv.run(
+      'tasks_catalog',
+      JSON.stringify([
+        { id: 'd_login', period: 'daily', title: '每日報到：登入遊戲大廳', type: 'login', target: 1, rewardGold: 300, rewardStar: 0, rewardBpXp: 150 },
+        { id: 'd_match1', period: 'daily', title: '出戰完成 1 場任意模式對局', type: 'matches', target: 1, rewardGold: 500, rewardStar: 50, rewardBpXp: 250 },
+        { id: 'd_win1', period: 'daily', title: '奪得 1 場對局勝利', type: 'wins', target: 1, rewardGold: 800, rewardStar: 80, rewardBpXp: 350 },
+        { id: 'd_kills10', period: 'daily', title: '累積擊殺 10 名敵人', type: 'kills', target: 10, rewardGold: 600, rewardStar: 0, rewardBpXp: 300 },
+        { id: 'w_matches5', period: 'weekly', title: '本週完成 5 場任意對戰', type: 'matches', target: 5, rewardGold: 1800, rewardStar: 200, rewardBpXp: 900 },
+        { id: 'w_wins3', period: 'weekly', title: '本週累積 3 場勝利', type: 'wins', target: 3, rewardGold: 2400, rewardStar: 300, rewardBpXp: 1200 },
+        { id: 'w_kills50', period: 'weekly', title: '本週累積擊殺 50 名敵人', type: 'kills', target: 50, rewardGold: 2000, rewardStar: 250, rewardBpXp: 1000 },
+        { id: 'w_draw1', period: 'weekly', title: '本週參與 1 次幸運轉盤', type: 'draws', target: 1, rewardGold: 1000, rewardStar: 150, rewardBpXp: 500 },
+      ])
+    );
+  }
+
+  const newsCount = (db.prepare('SELECT COUNT(*) as c FROM news_posts').get() as { c: number }).c;
+  if (newsCount === 0) {
+    const insNews = db.prepare(
+      'INSERT INTO news_posts (id, title, content, tag, image, pinned, published, author) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    insNews.run(
+      'news_v132_launch',
+      '全新大廳主題、槍匠改裝與兌換碼系統正式上線！',
+      '指揮官們好！本次重大更新帶來五大核心強化：\n1. 全新「兌換碼序號」系統：輸入 WELCOME2026 立即領 1,500 金幣＋300 星幣。\n2. 槍匠配件改裝：瞄具、槍口、彈匣、握把四槽位自由搭配，即時強化武器五維數值。\n3. 每日／每週任務與全服排行榜上線，拚戰力拿獎勵。\n4. 後台支援一鍵切換 5 大動態大廳場景與背景音樂循環播放。\n5. 好友組隊房間與個人名片展示牆同步登場，趕快揪戰友一起開黑！',
+      '重大更新',
+      '/assets/lobby_snow_night_bg.jpg',
+      1,
+      1,
+      '丞丞GAME 官方'
+    );
+    insNews.run(
+      'news_new_maps_2026',
+      '全新戰術地圖預覽：廢棄貨櫃港、地下捷運站、雨林哨所',
+      '全新寫實風格地圖預覽已同步上架「模式選擇」大廳！每張地圖皆搭配專屬寫實環境圖與模式規則詳解。不論你喜歡近戰衝鋒的地下捷運、還是中遠距拉鋸的貨櫃港，現在都能一目了然地挑選戰場！',
+      '情報速報',
+      '/assets/map_port_containers.jpg',
+      0,
+      1,
+      '丞丞GAME 情報部'
     );
   }
 
@@ -425,6 +544,9 @@ export function formatUserProfile(userId: number) {
     matches: Number(u.matches),
     kills: Number(u.kills),
     clanId: u.clan_id ? Number(u.clan_id) : null,
+    bio: String(u.bio || '隨時開戰，衝上神化 MAX！'),
+    avatarFrame: String(u.avatar_frame || 'default'),
+    showcaseWeapon: String(u.showcase_weapon || ''),
     clan,
     inventory,
     drawProgress,

@@ -95,6 +95,142 @@ function broadcastOnlineFriends() {
   playerIo.emit('presence:update', onlineIds);
 }
 
+function getNewsPostsFromDb(onlyPublished = true) {
+  const sql = onlyPublished
+    ? 'SELECT * FROM news_posts WHERE published = 1 ORDER BY pinned DESC, created_at DESC'
+    : 'SELECT * FROM news_posts ORDER BY pinned DESC, created_at DESC';
+  return (db.prepare(sql).all() as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    content: String(r.content),
+    tag: String(r.tag || '最新消息'),
+    image: r.image ? String(r.image) : undefined,
+    pinned: Boolean(r.pinned),
+    published: Boolean(r.published),
+    author: String(r.author || '丞丞GAME 官方'),
+    createdAt: String(r.created_at),
+  }));
+}
+
+function getPeriodKey(period: 'daily' | 'weekly'): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  if (period === 'daily') return `D_${y}-${m}-${d}`;
+  // ISO-like week bucket
+  const start = new Date(y, 0, 1);
+  const diffDays = Math.floor((now.getTime() - start.getTime()) / 86400000);
+  const week = Math.ceil((diffDays + start.getDay() + 1) / 7);
+  return `W_${y}-W${String(week).padStart(2, '0')}`;
+}
+
+interface StoredTaskDef {
+  id: string;
+  period: 'daily' | 'weekly';
+  title: string;
+  type: 'login' | 'matches' | 'wins' | 'kills' | 'draws';
+  target: number;
+  rewardGold: number;
+  rewardStar: number;
+  rewardBpXp: number;
+}
+
+function bumpTaskProgress(userId: number, type: StoredTaskDef['type'], delta = 1) {
+  try {
+    const tasks = getKvJson<StoredTaskDef[]>('tasks_catalog');
+    const stmt = db.prepare(
+      `INSERT INTO user_task_progress (user_id, period_key, task_id, progress, claimed)
+       VALUES (?, ?, ?, ?, 0)
+       ON CONFLICT(user_id, period_key, task_id) DO UPDATE SET progress = progress + excluded.progress`
+    );
+    for (const t of tasks) {
+      if (t.type !== type) continue;
+      const pk = getPeriodKey(t.period);
+      if (type === 'login') {
+        db.prepare(
+          `INSERT OR IGNORE INTO user_task_progress (user_id, period_key, task_id, progress, claimed)
+           VALUES (?, ?, ?, 1, 0)`
+        ).run(userId, pk, t.id);
+      } else {
+        stmt.run(userId, pk, t.id, delta);
+      }
+    }
+  } catch {
+    // ignore if catalog missing
+  }
+}
+
+interface PartyMember {
+  userId: number;
+  nickname: string;
+  level: number;
+  rankName: string;
+  avatar: string;
+  avatarFrame: string;
+  ready: boolean;
+}
+
+interface PartyRoom {
+  id: string;
+  leaderId: number;
+  modeName: string;
+  members: PartyMember[];
+}
+
+const partyRooms = new Map<string, PartyRoom>();
+const userToParty = new Map<number, string>();
+
+function emitPartyUpdate(room: PartyRoom) {
+  for (const m of room.members) {
+    playerIo.to(`user_${m.userId}`).emit('party:update', room);
+  }
+}
+
+function leaveUserParty(userId: number) {
+  const roomId = userToParty.get(userId);
+  if (!roomId) return;
+  userToParty.delete(userId);
+  const room = partyRooms.get(roomId);
+  if (!room) return;
+  room.members = room.members.filter((m) => m.userId !== userId);
+  playerIo.to(`user_${userId}`).emit('party:update', null);
+  if (room.members.length === 0) {
+    partyRooms.delete(roomId);
+  } else {
+    if (room.leaderId === userId) {
+      room.leaderId = room.members[0].userId;
+    }
+    emitPartyUpdate(room);
+  }
+}
+
+function buildPartyMember(userId: number): PartyMember | null {
+  const u = db
+    .prepare('SELECT id, nickname, level, rank_points, equipped_character, avatar_frame FROM users WHERE id = ?')
+    .get(userId) as
+    | { id: number; nickname: string; level: number; rank_points: number; equipped_character: string; avatar_frame: string }
+    | undefined;
+  if (!u) return null;
+  let avatar = '/assets/operator_tactical_soldier.jpg';
+  try {
+    const chars = getKvJson<CharacterDef[]>('characters_catalog');
+    const c = chars.find((x) => x.id === u.equipped_character);
+    if (c?.image) avatar = c.image;
+  } catch {
+    // fallback
+  }
+  return {
+    userId: u.id,
+    nickname: u.nickname,
+    level: u.level,
+    rankName: getRankByPoints(u.rank_points).name,
+    avatar,
+    avatarFrame: u.avatar_frame || 'default',
+    ready: false,
+  };
+}
+
 function getFullBootstrapCatalog() {
   const gameConfig = getKvJson<Record<string, unknown>>('game_config');
   const drawsVault = getKvJson<LuckyDrawDef[]>('draws_vault');
@@ -104,9 +240,11 @@ function getFullBootstrapCatalog() {
   const weapons = getKvJson<WeaponDef[]>('weapons_catalog');
   const characters = getKvJson<CharacterDef[]>('characters_catalog');
   const modes = getKvJson<ModesCatalog>('modes_catalog');
+  const newsPosts = getNewsPostsFromDb(true);
 
   return {
     gameConfig,
+    newsPosts,
     activeDraws: drawsVault.filter((d) => d.active),
     activeCrates: cratesStore.filter((c) => c.active),
     activeGoldStore: goldStore.filter((g) => g.active),
@@ -355,6 +493,8 @@ playerApp.post('/api/draws/spin', requirePlayer, (req, res) => {
     const marqueeText = `【全服賀電】特戰員「${u.nickname}」於 ${draw.title} 抽中了稀有大獎【${wonItem.name}】！`;
     playerIo.emit('live:marquee', { text: marqueeText, rarity: wonItem.rarity });
   }
+
+  bumpTaskProgress(userId, 'draws', 1);
 
   res.json({
     wonItem,
@@ -678,6 +818,10 @@ playerApp.post('/api/match/simulate-settle', requirePlayer, (req, res) => {
     userId
   );
 
+  bumpTaskProgress(userId, 'matches', 1);
+  if (isVictory) bumpTaskProgress(userId, 'wins', 1);
+  if (kills > 0) bumpTaskProgress(userId, 'kills', kills);
+
   res.json({
     settlement: {
       isVictory,
@@ -984,7 +1128,288 @@ playerApp.post('/api/events/claim', requirePlayer, (req, res) => {
   });
 });
 
-// Socket.IO 即時連線 (玩家大廳狀態、即時聊天、後台零秒熱更新接收)
+// ================= 新增功能 API：兌換碼 / 每日每週任務 / 排行榜 / 個人名片展示牆 =================
+
+// 兌換碼（序號）領取
+playerApp.post('/api/codes/redeem', requirePlayer, (req, res) => {
+  const userId = (req as express.Request & { userId: number }).userId;
+  const rawCode = String((req.body as { code?: string })?.code || '').trim().toUpperCase();
+  if (!rawCode) {
+    res.status(400).json({ error: '請輸入兌換碼序號' });
+    return;
+  }
+
+  interface CodeEntry {
+    code: string;
+    title: string;
+    rewardGold: number;
+    rewardStar: number;
+    rewardItem?: { id: string; name: string; itemType: string; rarity: string; baseWeapon?: string } | null;
+    maxUses: number;
+    usedCount: number;
+    expiresAt?: string;
+    active: boolean;
+    createdAt: string;
+  }
+
+  const codes = getKvJson<CodeEntry[]>('redeem_codes');
+  const idx = codes.findIndex((c) => c.code.toUpperCase() === rawCode);
+  if (idx < 0) {
+    res.status(404).json({ error: '找不到此兌換碼，請確認輸入是否正確' });
+    return;
+  }
+  const entry = codes[idx];
+  if (!entry.active) {
+    res.status(400).json({ error: '此兌換碼已停用' });
+    return;
+  }
+  if (entry.expiresAt) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (today > entry.expiresAt) {
+      res.status(400).json({ error: `此兌換碼已於 ${entry.expiresAt} 過期` });
+      return;
+    }
+  }
+  if (entry.maxUses > 0 && entry.usedCount >= entry.maxUses) {
+    res.status(400).json({ error: '此兌換碼領取次數已達上限' });
+    return;
+  }
+  const already = db
+    .prepare('SELECT 1 FROM redeem_code_uses WHERE code = ? AND user_id = ?')
+    .get(entry.code, userId);
+  if (already) {
+    res.status(400).json({ error: '你已經兌換過這組序號囉！' });
+    return;
+  }
+
+  const gold = Math.max(0, Number(entry.rewardGold || 0));
+  const star = Math.max(0, Number(entry.rewardStar || 0));
+  if (gold > 0 || star > 0) {
+    db.prepare('UPDATE users SET gold = gold + ?, star_coins = star_coins + ? WHERE id = ?').run(gold, star, userId);
+  }
+  if (entry.rewardItem) {
+    db.prepare(
+      `INSERT OR IGNORE INTO user_inventory (user_id, item_id, item_name, item_type, rarity, base_weapon)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(
+      userId,
+      entry.rewardItem.id,
+      entry.rewardItem.name,
+      entry.rewardItem.itemType,
+      entry.rewardItem.rarity,
+      entry.rewardItem.baseWeapon || null
+    );
+  }
+  db.prepare('INSERT INTO redeem_code_uses (code, user_id) VALUES (?, ?)').run(entry.code, userId);
+  codes[idx] = { ...entry, usedCount: entry.usedCount + 1 };
+  setKvJson('redeem_codes', codes);
+
+  const parts: string[] = [];
+  if (gold > 0) parts.push(`+${gold.toLocaleString()} 金幣`);
+  if (star > 0) parts.push(`+${star.toLocaleString()} 星幣`);
+  if (entry.rewardItem) parts.push(`【${entry.rewardItem.name}】`);
+
+  res.json({
+    profile: formatUserProfile(userId),
+    title: entry.title,
+    grantedSummary: parts.join(' ｜ ') || '獎勵已發放',
+  });
+});
+
+// 取得每日／每週任務與進度
+playerApp.get('/api/tasks', requirePlayer, (req, res) => {
+  const userId = (req as express.Request & { userId: number }).userId;
+  bumpTaskProgress(userId, 'login', 1);
+  const catalog = getKvJson<StoredTaskDef[]>('tasks_catalog');
+  const rows = db
+    .prepare('SELECT period_key, task_id, progress, claimed FROM user_task_progress WHERE user_id = ?')
+    .all(userId) as { period_key: string; task_id: string; progress: number; claimed: number }[];
+
+  const map = new Map<string, { progress: number; claimed: boolean }>();
+  for (const r of rows) {
+    map.set(`${r.period_key}::${r.task_id}`, { progress: r.progress, claimed: Boolean(r.claimed) });
+  }
+
+  const tasks = catalog.map((t) => {
+    const pk = getPeriodKey(t.period);
+    const st = map.get(`${pk}::${t.id}`) || { progress: 0, claimed: false };
+    return {
+      ...t,
+      progress: Math.min(t.target, st.progress),
+      claimed: st.claimed,
+      canClaim: !st.claimed && st.progress >= t.target,
+    };
+  });
+
+  res.json({ tasks });
+});
+
+playerApp.post('/api/tasks/claim', requirePlayer, (req, res) => {
+  const userId = (req as express.Request & { userId: number }).userId;
+  const { taskId } = req.body as { taskId?: string };
+  const catalog = getKvJson<StoredTaskDef[]>('tasks_catalog');
+  const task = catalog.find((t) => t.id === taskId);
+  if (!task) {
+    res.status(404).json({ error: '找不到此任務' });
+    return;
+  }
+  const pk = getPeriodKey(task.period);
+  const row = db
+    .prepare('SELECT progress, claimed FROM user_task_progress WHERE user_id = ? AND period_key = ? AND task_id = ?')
+    .get(userId, pk, task.id) as { progress: number; claimed: number } | undefined;
+
+  if (!row || row.progress < task.target) {
+    res.status(400).json({ error: '任務尚未達成，無法領取' });
+    return;
+  }
+  if (row.claimed) {
+    res.status(400).json({ error: '此任務獎勵已領取過' });
+    return;
+  }
+
+  const u = db.prepare('SELECT bp_tier, bp_xp FROM users WHERE id = ?').get(userId) as { bp_tier: number; bp_xp: number };
+  let bpXp = u.bp_xp + task.rewardBpXp;
+  let bpTier = u.bp_tier;
+  while (bpXp >= 1000 && bpTier < 50) {
+    bpXp -= 1000;
+    bpTier += 1;
+  }
+
+  db.prepare(
+    'UPDATE users SET gold = gold + ?, star_coins = star_coins + ?, bp_tier = ?, bp_xp = ? WHERE id = ?'
+  ).run(task.rewardGold, task.rewardStar, bpTier, bpXp, userId);
+
+  db.prepare('UPDATE user_task_progress SET claimed = 1 WHERE user_id = ? AND period_key = ? AND task_id = ?').run(
+    userId,
+    pk,
+    task.id
+  );
+
+  const parts: string[] = [];
+  if (task.rewardGold > 0) parts.push(`+${task.rewardGold} 金幣`);
+  if (task.rewardStar > 0) parts.push(`+${task.rewardStar} 星幣`);
+  if (task.rewardBpXp > 0) parts.push(`+${task.rewardBpXp} BP經驗`);
+
+  res.json({
+    profile: formatUserProfile(userId),
+    grantedSummary: parts.join(' ｜ '),
+  });
+});
+
+// 全服排行榜
+playerApp.get('/api/leaderboard', (_req, res) => {
+  const sort = String(_req.query.sort || 'rankPoints');
+  const orderCol =
+    sort === 'level'
+      ? 'level DESC, xp DESC'
+      : sort === 'wins'
+      ? 'wins DESC, matches DESC'
+      : sort === 'kills'
+      ? 'kills DESC, wins DESC'
+      : 'rank_points DESC, level DESC';
+
+  const chars = getKvJson<CharacterDef[]>('characters_catalog');
+  const rows = db
+    .prepare(
+      `SELECT id, nickname, level, rank_points, wins, matches, kills, equipped_character, avatar_frame, bio, showcase_weapon, clan_id
+       FROM users ORDER BY ${orderCol} LIMIT 50`
+    )
+    .all() as Record<string, unknown>[];
+
+  const list = rows.map((u, idx) => {
+    const ch = chars.find((c) => c.id === String(u.equipped_character));
+    const clanRow = u.clan_id
+      ? (db.prepare('SELECT name, tag FROM clans WHERE id = ?').get(Number(u.clan_id)) as { name: string; tag: string } | undefined)
+      : undefined;
+    return {
+      rank: idx + 1,
+      userId: Number(u.id),
+      nickname: String(u.nickname),
+      level: Number(u.level),
+      rankPoints: Number(u.rank_points),
+      rankName: getRankByPoints(Number(u.rank_points)).name,
+      wins: Number(u.wins),
+      matches: Number(u.matches),
+      kills: Number(u.kills),
+      avatar: ch?.image || '/assets/operator_tactical_soldier.jpg',
+      avatarFrame: String(u.avatar_frame || 'default'),
+      bio: String(u.bio || ''),
+      showcaseWeapon: String(u.showcase_weapon || ''),
+      clanTag: clanRow?.tag || '',
+      online: onlineStatus.has(Number(u.id)),
+    };
+  });
+
+  res.json({ leaderboard: list, sort });
+});
+
+// 更新個人名片展示牆
+playerApp.post('/api/profile/showcase', requirePlayer, (req, res) => {
+  const userId = (req as express.Request & { userId: number }).userId;
+  const { bio, avatarFrame, showcaseWeapon } = req.body as {
+    bio?: string;
+    avatarFrame?: string;
+    showcaseWeapon?: string;
+  };
+  const cleanBio = String(bio ?? '').trim().slice(0, 60);
+  const cleanFrame = String(avatarFrame || 'default').trim();
+  const cleanWpn = String(showcaseWeapon ?? '').trim().slice(0, 40);
+
+  db.prepare('UPDATE users SET bio = ?, avatar_frame = ?, showcase_weapon = ? WHERE id = ?').run(
+    cleanBio || '隨時開戰，衝上神化 MAX！',
+    cleanFrame,
+    cleanWpn,
+    userId
+  );
+  res.json({ profile: formatUserProfile(userId) });
+});
+
+// 查看任意玩家名片展示牆
+playerApp.get('/api/profile/card/:userId', (req, res) => {
+  const targetId = Number(req.params.userId);
+  if (!targetId) {
+    res.status(400).json({ error: '無效的玩家 ID' });
+    return;
+  }
+  const u = db
+    .prepare(
+      `SELECT id, nickname, level, rank_points, wins, matches, kills, equipped_character, avatar_frame, bio, showcase_weapon, clan_id
+       FROM users WHERE id = ?`
+    )
+    .get(targetId) as Record<string, unknown> | undefined;
+  if (!u) {
+    res.status(404).json({ error: '找不到此玩家' });
+    return;
+  }
+  const chars = getKvJson<CharacterDef[]>('characters_catalog');
+  const ch = chars.find((c) => c.id === String(u.equipped_character));
+  const clanRow = u.clan_id
+    ? (db.prepare('SELECT name, tag FROM clans WHERE id = ?').get(Number(u.clan_id)) as { name: string; tag: string } | undefined)
+    : undefined;
+  res.json({
+    card: {
+      userId: Number(u.id),
+      nickname: String(u.nickname),
+      level: Number(u.level),
+      rankPoints: Number(u.rank_points),
+      rankTier: getRankByPoints(Number(u.rank_points)),
+      wins: Number(u.wins),
+      matches: Number(u.matches),
+      kills: Number(u.kills),
+      avatar: ch?.image || '/assets/operator_tactical_soldier.jpg',
+      characterName: ch?.name || '特戰員',
+      avatarFrame: String(u.avatar_frame || 'default'),
+      bio: String(u.bio || '隨時開戰，衝上神化 MAX！'),
+      showcaseWeapon: String(u.showcase_weapon || ''),
+      clanName: clanRow?.name || '',
+      clanTag: clanRow?.tag || '',
+      online: onlineStatus.has(Number(u.id)),
+      activity: onlineStatus.get(Number(u.id))?.activity || '離線',
+    },
+  });
+});
+
+// Socket.IO 即時連線 (玩家大廳狀態、即時聊天、組隊房間、後台零秒熱更新接收)
 playerIo.on('connection', (socket) => {
   let boundUserId: number | null = null;
 
@@ -1000,6 +1425,7 @@ playerIo.on('connection', (socket) => {
 
     boundUserId = u.id;
     socket.join(`user_${u.id}`);
+    bumpTaskProgress(u.id, 'login', 1);
 
     const existing = onlineStatus.get(u.id) || {
       sockets: new Set<string>(),
@@ -1010,6 +1436,99 @@ playerIo.on('connection', (socket) => {
     existing.nickname = u.nickname;
     onlineStatus.set(u.id, existing);
     broadcastOnlineFriends();
+
+    const activeRoomId = userToParty.get(u.id);
+    if (activeRoomId && partyRooms.has(activeRoomId)) {
+      socket.emit('party:update', partyRooms.get(activeRoomId));
+    }
+  });
+
+  socket.on('party:create', (payload?: { modeName?: string }) => {
+    if (!boundUserId) return;
+    leaveUserParty(boundUserId);
+    const member = buildPartyMember(boundUserId);
+    if (!member) return;
+    member.ready = true;
+    const roomId = `PT-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const room: PartyRoom = {
+      id: roomId,
+      leaderId: boundUserId,
+      modeName: payload?.modeName || '多人模式・經典爆破',
+      members: [member],
+    };
+    partyRooms.set(roomId, room);
+    userToParty.set(boundUserId, roomId);
+    emitPartyUpdate(room);
+  });
+
+  socket.on('party:invite', (payload: { targetUserId?: number }) => {
+    if (!boundUserId || !payload?.targetUserId) return;
+    let roomId = userToParty.get(boundUserId);
+    if (!roomId || !partyRooms.has(roomId)) {
+      const me = buildPartyMember(boundUserId);
+      if (!me) return;
+      me.ready = true;
+      roomId = `PT-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+      const newRoom: PartyRoom = {
+        id: roomId,
+        leaderId: boundUserId,
+        modeName: '多人模式・經典爆破',
+        members: [me],
+      };
+      partyRooms.set(roomId, newRoom);
+      userToParty.set(boundUserId, roomId);
+      emitPartyUpdate(newRoom);
+    }
+    const room = partyRooms.get(roomId)!;
+    const inviter = room.members.find((m) => m.userId === boundUserId);
+    playerIo.to(`user_${payload.targetUserId}`).emit('party:invited', {
+      roomId: room.id,
+      fromNickname: inviter?.nickname || '戰友',
+      modeName: room.modeName,
+    });
+  });
+
+  socket.on('party:join', (payload: { roomId?: string }) => {
+    if (!boundUserId || !payload?.roomId) return;
+    const room = partyRooms.get(payload.roomId.trim().toUpperCase());
+    if (!room) return;
+    if (room.members.some((m) => m.userId === boundUserId)) {
+      emitPartyUpdate(room);
+      return;
+    }
+    if (room.members.length >= 5) return;
+    leaveUserParty(boundUserId);
+    const member = buildPartyMember(boundUserId);
+    if (!member) return;
+    room.members.push(member);
+    userToParty.set(boundUserId, room.id);
+    emitPartyUpdate(room);
+  });
+
+  socket.on('party:leave', () => {
+    if (!boundUserId) return;
+    leaveUserParty(boundUserId);
+  });
+
+  socket.on('party:ready', (payload: { ready?: boolean }) => {
+    if (!boundUserId) return;
+    const roomId = userToParty.get(boundUserId);
+    const room = roomId ? partyRooms.get(roomId) : undefined;
+    if (!room) return;
+    const m = room.members.find((x) => x.userId === boundUserId);
+    if (m) {
+      m.ready = Boolean(payload?.ready);
+      emitPartyUpdate(room);
+    }
+  });
+
+  socket.on('party:mode', (payload: { modeName?: string }) => {
+    if (!boundUserId || !payload?.modeName) return;
+    const roomId = userToParty.get(boundUserId);
+    const room = roomId ? partyRooms.get(roomId) : undefined;
+    if (!room || room.leaderId !== boundUserId) return;
+    room.modeName = String(payload.modeName).slice(0, 40);
+    emitPartyUpdate(room);
   });
 
   socket.on('presence:activity', (activity: string) => {
@@ -1075,6 +1594,9 @@ function getMimeTypeForPath(filePath: string): string {
     '.woff2': 'font/woff2',
     '.ttf': 'font/ttf',
     '.mp3': 'audio/mpeg',
+    '.m4a': 'audio/mp4',
+    '.aac': 'audio/aac',
+    '.flac': 'audio/flac',
     '.wav': 'audio/wav',
     '.ogg': 'audio/ogg',
     '.mp4': 'video/mp4',
@@ -1319,6 +1841,9 @@ adminApp.get('/api/admin/state', requireAdmin, (_req, res) => {
     })),
   ];
 
+  const redeemCodes = getKvJson<unknown[]>('redeem_codes');
+  const newsPosts = getNewsPostsFromDb(false);
+
   res.json({
     gameConfig,
     drawsVault,
@@ -1329,6 +1854,8 @@ adminApp.get('/api/admin/state', requireAdmin, (_req, res) => {
     charactersCatalog,
     modesCatalog,
     mediaAssets,
+    redeemCodes,
+    newsPosts,
     users,
     onlineCount: onlineStatus.size,
     grantableItems,
@@ -1930,8 +2457,8 @@ adminApp.post('/api/admin/media/upload', requireAdmin, (req, res) => {
   }
   const cleanB64 = dataBase64.includes(',') ? dataBase64.split(',').pop() || '' : dataBase64;
   const buf = Buffer.from(cleanB64, 'base64');
-  if (buf.length === 0 || buf.length > 5 * 1024 * 1024) {
-    res.status(400).json({ error: '圖片大小不可超過 5MB' });
+  if (buf.length === 0 || buf.length > 15 * 1024 * 1024) {
+    res.status(400).json({ error: '檔案大小不可超過 15MB' });
     return;
   }
   const cleanName = (filename || 'image.webp').trim();
@@ -1943,6 +2470,14 @@ adminApp.post('/api/admin/media/upload', requireAdmin, (req, res) => {
       ? '.webp'
       : resolvedMime === 'image/svg+xml'
       ? '.svg'
+      : resolvedMime === 'audio/mpeg'
+      ? '.mp3'
+      : resolvedMime === 'audio/wav'
+      ? '.wav'
+      : resolvedMime === 'audio/ogg'
+      ? '.ogg'
+      : resolvedMime === 'audio/mp4'
+      ? '.m4a'
       : '.jpg';
   const ext = path.extname(cleanName).toLowerCase() || extFromMime;
   const id = `m_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
@@ -2172,6 +2707,137 @@ adminApp.post('/api/admin/characters/delete', requireAdmin, (req, res) => {
   });
 
   res.json({ charactersCatalog: updated });
+});
+
+// 12. 兌換碼（序號）管理
+adminApp.post('/api/admin/codes/save', requireAdmin, (req, res) => {
+  const { codeEntry } = req.body as {
+    codeEntry?: {
+      code: string;
+      title?: string;
+      rewardGold?: number;
+      rewardStar?: number;
+      rewardItem?: { id: string; name: string; itemType: string; rarity: string; baseWeapon?: string } | null;
+      maxUses?: number;
+      expiresAt?: string;
+      active?: boolean;
+    };
+  };
+  const cleanCode = String(codeEntry?.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!cleanCode) {
+    res.status(400).json({ error: '請輸入有效序號（僅限英數、底線或連字號）' });
+    return;
+  }
+  const codes = getKvJson<{
+    code: string;
+    title: string;
+    rewardGold: number;
+    rewardStar: number;
+    rewardItem?: { id: string; name: string; itemType: string; rarity: string; baseWeapon?: string } | null;
+    maxUses: number;
+    usedCount: number;
+    expiresAt?: string;
+    active: boolean;
+    createdAt: string;
+  }[]>('redeem_codes');
+
+  const existing = codes.find((c) => c.code.toUpperCase() === cleanCode);
+  const normalized = {
+    code: cleanCode,
+    title: String(codeEntry?.title || '官方序號禮包').trim(),
+    rewardGold: Math.max(0, Number(codeEntry?.rewardGold || 0)),
+    rewardStar: Math.max(0, Number(codeEntry?.rewardStar || 0)),
+    rewardItem: codeEntry?.rewardItem || null,
+    maxUses: Math.max(0, Number(codeEntry?.maxUses ?? 100)),
+    usedCount: existing?.usedCount ?? 0,
+    expiresAt: String(codeEntry?.expiresAt || '').trim() || undefined,
+    active: typeof codeEntry?.active === 'boolean' ? codeEntry.active : true,
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+
+  const next = existing
+    ? codes.map((c) => (c.code.toUpperCase() === cleanCode ? normalized : c))
+    : [normalized, ...codes];
+  setKvJson('redeem_codes', next);
+  res.json({ redeemCodes: next, savedCode: normalized });
+});
+
+adminApp.post('/api/admin/codes/delete', requireAdmin, (req, res) => {
+  const { code } = req.body as { code?: string };
+  const cleanCode = String(code || '').trim().toUpperCase();
+  const codes = getKvJson<{ code: string }[]>('redeem_codes');
+  const next = codes.filter((c) => c.code.toUpperCase() !== cleanCode);
+  setKvJson('redeem_codes', next);
+  res.json({ redeemCodes: next });
+});
+
+// 13. NEW 新聞最新消息貼文管理（即時推送至玩家前台）
+adminApp.post('/api/admin/news/save', requireAdmin, (req, res) => {
+  const { post } = req.body as {
+    post?: {
+      id?: string;
+      title?: string;
+      content?: string;
+      tag?: string;
+      image?: string;
+      pinned?: boolean;
+      published?: boolean;
+      author?: string;
+    };
+  };
+  if (!post?.title?.trim() || !post?.content?.trim()) {
+    res.status(400).json({ error: '請填寫貼文標題與內文' });
+    return;
+  }
+  const id = (post.id || '').trim() || `news_${Date.now()}`;
+  const existing = db.prepare('SELECT id FROM news_posts WHERE id = ?').get(id);
+  if (existing) {
+    db.prepare(
+      'UPDATE news_posts SET title = ?, content = ?, tag = ?, image = ?, pinned = ?, published = ?, author = ? WHERE id = ?'
+    ).run(
+      post.title.trim(),
+      post.content.trim(),
+      (post.tag || '最新消息').trim(),
+      post.image?.trim() || null,
+      post.pinned ? 1 : 0,
+      post.published !== false ? 1 : 0,
+      (post.author || '丞丞GAME 官方').trim(),
+      id
+    );
+  } else {
+    db.prepare(
+      'INSERT INTO news_posts (id, title, content, tag, image, pinned, published, author) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(
+      id,
+      post.title.trim(),
+      post.content.trim(),
+      (post.tag || '最新消息').trim(),
+      post.image?.trim() || null,
+      post.pinned ? 1 : 0,
+      post.published !== false ? 1 : 0,
+      (post.author || '丞丞GAME 官方').trim()
+    );
+  }
+  const newsPosts = getNewsPostsFromDb(false);
+  playerIo.emit('live:bootstrap_sync', {
+    bootstrap: getFullBootstrapCatalog(),
+    toast: post.published !== false ? `最新消息發布：${post.title.trim()}` : '新聞內容已更新',
+  });
+  res.json({ newsPosts });
+});
+
+adminApp.post('/api/admin/news/delete', requireAdmin, (req, res) => {
+  const { id } = req.body as { id?: string };
+  if (!id) {
+    res.status(400).json({ error: '缺少貼文編號' });
+    return;
+  }
+  db.prepare('DELETE FROM news_posts WHERE id = ?').run(id);
+  const newsPosts = getNewsPostsFromDb(false);
+  playerIo.emit('live:bootstrap_sync', {
+    bootstrap: getFullBootstrapCatalog(),
+  });
+  res.json({ newsPosts });
 });
 
 // 11. 模式、地圖與劇情戰役章節即時維護（在現有 4 大模式內增減）

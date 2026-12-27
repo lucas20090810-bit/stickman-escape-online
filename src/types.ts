@@ -159,6 +159,13 @@ export interface ModesCatalog {
   }[];
 }
 
+export interface WeaponAttachments {
+  optic?: string;
+  muzzle?: string;
+  magazine?: string;
+  grip?: string;
+}
+
 export interface LoadoutConfig {
   name: string;
   primaryWeapon: string;
@@ -168,6 +175,49 @@ export interface LoadoutConfig {
   tactical: string;
   scorestreaks: string[];
   operatorSkill: string;
+  attachments?: WeaponAttachments;
+}
+
+export interface NewsPostDef {
+  id: string;
+  title: string;
+  content: string;
+  tag: string;
+  image?: string;
+  pinned?: boolean;
+  published: boolean;
+  author?: string;
+  createdAt: string;
+}
+
+export interface RedeemCodeDef {
+  code: string;
+  title: string;
+  rewardGold: number;
+  rewardStar: number;
+  rewardItem?: { id: string; name: string; itemType: string; rarity: string; baseWeapon?: string } | null;
+  maxUses: number;
+  usedCount: number;
+  expiresAt?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface TaskDef {
+  id: string;
+  period: 'daily' | 'weekly';
+  title: string;
+  type: 'login' | 'matches' | 'wins' | 'kills' | 'draws';
+  target: number;
+  rewardGold: number;
+  rewardStar: number;
+  rewardBpXp: number;
+}
+
+export interface TaskProgressItem extends TaskDef {
+  progress: number;
+  claimed: boolean;
+  canClaim: boolean;
 }
 
 export interface MailItem {
@@ -203,6 +253,9 @@ export interface UserProfile {
   matches: number;
   kills: number;
   clanId: number | null;
+  bio?: string;
+  avatarFrame?: string;
+  showcaseWeapon?: string;
   clan: {
     id: number;
     name: string;
@@ -236,7 +289,15 @@ export interface BootstrapData {
     newPreviewContent: string;
     limitedModes: { id: string; name: string; active: boolean }[];
     limitedMaps: { id: string; name: string; active: boolean }[];
+    lobbyTheme?: string;
+    customLobbyBg?: string;
+    lobbyBgmUrl?: string;
+    lobbyBgmName?: string;
+    lobbyBgmVolume?: number;
+    mapImages?: Record<string, string>;
+    modeDescriptions?: Record<string, string>;
   };
+  newsPosts: NewsPostDef[];
   activeDraws: LuckyDrawDef[];
   activeCrates: SupplyCrateDef[];
   activeGoldStore: GoldShopSeriesDef[];

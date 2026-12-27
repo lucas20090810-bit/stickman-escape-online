@@ -9,6 +9,7 @@ import {
   Gift,
   LogOut,
   Megaphone,
+  Music,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -20,6 +21,8 @@ import type {
   LuckyDrawDef,
   MediaAssetMeta,
   ModesCatalog,
+  NewsPostDef,
+  RedeemCodeDef,
   ReturnEventDef,
   SupplyCrateDef,
   WeaponDef,
@@ -28,6 +31,7 @@ import DrawsManager from './DrawsManager.tsx';
 import ModesManager from './ModesManager.tsx';
 import ArsenalFactory from './ArsenalFactory.tsx';
 import EventZipManager from './EventZipManager.tsx';
+import LiveOpsExtrasManager from './LiveOpsExtrasManager.tsx';
 
 interface AdminState {
   gameConfig: {
@@ -41,6 +45,11 @@ interface AdminState {
     newPreviewContent: string;
     limitedModes: { id: string; name: string; active: boolean }[];
     limitedMaps: { id: string; name: string; active: boolean }[];
+    lobbyTheme?: string;
+    customLobbyBg?: string;
+    lobbyBgmUrl?: string;
+    lobbyBgmName?: string;
+    lobbyBgmVolume?: number;
   };
   drawsVault: LuckyDrawDef[];
   cratesStore: SupplyCrateDef[];
@@ -49,6 +58,8 @@ interface AdminState {
   charactersCatalog: CharacterDef[];
   modesCatalog: ModesCatalog;
   mediaAssets?: MediaAssetMeta[];
+  redeemCodes?: RedeemCodeDef[];
+  newsPosts?: NewsPostDef[];
   users: {
     id: number;
     username: string;
@@ -75,7 +86,7 @@ export default function AdminApp() {
   const [loginErr, setLoginErr] = useState('');
 
   const [state, setState] = useState<AdminState | null>(null);
-  const [tab, setTab] = useState<'announce' | 'draws' | 'modes' | 'arsenal' | 'events' | 'mail'>('announce');
+  const [tab, setTab] = useState<'announce' | 'draws' | 'modes' | 'arsenal' | 'events' | 'mail' | 'extras'>('announce');
   const [feedback, setFeedback] = useState('');
   const [downloadingZip, setDownloadingZip] = useState(false);
 
@@ -471,6 +482,13 @@ export default function AdminApp() {
         >
           <Gift size={17} /> 6. 信箱發獎 & 玩家名單
         </button>
+        <button
+          id="admin-tab-extras"
+          className={tab === 'extras' ? 'btn-tactical' : 'btn-ghost'}
+          onClick={() => setTab('extras')}
+        >
+          <Music size={17} /> 7. 主題音樂 / 新聞 / 序號
+        </button>
       </nav>
 
       {/* 主內容區 */}
@@ -777,6 +795,20 @@ export default function AdminApp() {
             token={token}
             eventsCatalog={state.eventsCatalog || []}
             drawsVault={state.drawsVault || []}
+            grantableItems={state.grantableItems || []}
+            onRefresh={async () => {
+              await fetchState();
+            }}
+            onToast={showToast}
+          />
+        )}
+
+        {state && tab === 'extras' && (
+          <LiveOpsExtrasManager
+            token={token}
+            gameConfig={state.gameConfig}
+            redeemCodes={state.redeemCodes || []}
+            newsPosts={state.newsPosts || []}
             grantableItems={state.grantableItems || []}
             onRefresh={async () => {
               await fetchState();
